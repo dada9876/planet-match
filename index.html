@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="질문 8개로 NASA 외계행성과 태양계 행성 24개 가운데 나와 닮은 행성을 찾아 드려요.">
+<meta property="og:title" content="나와 닮은 행성">
+<meta property="og:description" content="질문 8개로 NASA 외계행성과 태양계 행성 24개 가운데 나와 닮은 행성을 찾아 드려요.">
+<meta property="og:type" content="website">
+<title>나와 닮은 행성</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  if (window.tailwind) tailwind.config = { theme: { extend: {
+    colors: { void:'#070914', deep:'#0e1226', panel:'#151a33', line:'#2a3157', star:'#eef0ff', dim:'#9aa1c7', faint:'#6b729a', gold:'#f2c879', ice:'#8fd3ff', ember:'#ff9a6b' },
+    fontFamily: { display:['"Gowun Batang"','"Noto Serif KR"','serif'], body:['"IBM Plex Sans KR"','"Apple SD Gothic Neo"','"Malgun Gothic"','sans-serif'], mono:['"IBM Plex Mono"','ui-monospace','monospace'] }
+  } } };
+</script>
+<style>
+  /* 레이아웃: 별이 깔린 밤하늘 위에 한 장씩 넘어가는 카드. 한 화면 = 한 단계 (시작 → 질문 → 관측 → 결과 → 행성 지도) */
+  :root {
+    --void:#070914; --deep:#0e1226; --panel:#151a33; --line:#2a3157;
+    --star:#eef0ff; --dim:#9aa1c7; --faint:#6b729a;
+    --gold:#f2c879; --ice:#8fd3ff; --ember:#ff9a6b;
+    --f-display:"Gowun Batang","Noto Serif KR",serif;
+    --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html,body { background: var(--void); color: var(--star); }
+  body { font-family: var(--f-body); font-size: 15px; line-height: 1.65; min-height: 100%; }
+  #sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  .wrap { position: relative; z-index: 1; max-width: 560px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 56px; }
+  .wrap.wide { max-width: 880px; }
+  h1,h2,h3 { font-family: var(--f-display); text-wrap: balance; font-weight: 700; }
+  .card { background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line); border-radius: 20px; backdrop-filter: blur(6px); }
+  .eyebrow { font-family: var(--f-mono); font-size: 11px; letter-spacing: .14em; color: var(--gold); }
+  .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius: 999px; padding: 13px 22px; font-weight: 600; transition: transform .15s, background .15s, border-color .15s; cursor: pointer; }
+  .btn:focus-visible, .opt:focus-visible, .chip:focus-visible, th button:focus-visible { outline: 2px solid var(--ice); outline-offset: 3px; }
+  .btn-main { background: var(--gold); color: #1b1606; }
+  .btn-main:hover { transform: translateY(-1px); background: #f7d796; }
+  .btn-ghost { border: 1px solid var(--line); color: var(--star); background: transparent; }
+  .btn-ghost:hover { border-color: var(--dim); }
+  .opt { width: 100%; text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,.02); border-radius: 14px; padding: 14px 16px; transition: border-color .15s, background .15s, transform .15s; cursor: pointer; color: var(--star); }
+  .opt:hover { border-color: var(--gold); background: rgba(242,200,121,.06); }
+  .opt.picked { border-color: var(--gold); background: rgba(242,200,121,.14); }
+  .progress { height: 6px; background: var(--deep); border-radius: 999px; overflow: hidden; }
+  .progress > i { display:block; height:100%; background: linear-gradient(90deg, var(--ice), var(--gold)); border-radius: 999px; transition: width .4s ease; }
+  .planet { aspect-ratio: 1; max-width: 100%; border-radius: 50%; position: relative; box-shadow: inset -18px -14px 40px rgba(0,0,0,.65), 0 0 60px var(--glow, rgba(242,200,121,.25)); }
+  .planet.ring::after { content:""; position:absolute; left:-32%; right:-32%; top:42%; height:16%; border-radius:50%; border: 3px solid rgba(232,214,170,.55); transform: rotate(-16deg); }
+  .twin-sun { position:absolute; width:22%; aspect-ratio:1; border-radius:50%; background: radial-gradient(circle, #fff3d6, #ffb86b 60%, transparent 70%); }
+  .axis-track { position: relative; height: 10px; background: var(--deep); border-radius: 999px; }
+  .axis-track .mid { position:absolute; left:50%; top:-3px; bottom:-3px; width:1px; background: var(--line); }
+  .dot { position:absolute; top:50%; width:16px; height:16px; border-radius:50%; transform: translate(-50%,-50%); border: 2px solid var(--void); }
+  .dot.you { background: var(--gold); z-index: 2; }
+  .dot.pl { background: var(--ice); width: 12px; height: 12px; }
+  .dot.fr { background: var(--ember); width: 14px; height: 14px; z-index: 1; }
+  .bubble { max-width: 85%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+  .bubble.them { background: var(--deep); border: 1px solid var(--line); border-top-left-radius: 4px; align-self: flex-start; }
+  .bubble.me { background: rgba(242,200,121,.16); border: 1px solid rgba(242,200,121,.4); border-top-right-radius: 4px; align-self: flex-end; }
+  .chat-input { flex: 1; min-width: 0; background: var(--deep); border: 1px solid var(--line); border-radius: 999px; padding: 11px 16px; color: var(--star); font-size: 15px; }
+  .chat-input:focus { outline: 2px solid var(--ice); outline-offset: 1px; }
+  .lnk { color: var(--ice); text-decoration: underline; text-underline-offset: 3px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--dim); cursor: pointer; background: transparent; }
+  .chip.on { border-color: var(--gold); color: var(--gold); }
+  .orbit { width: 180px; height: 180px; border: 1px dashed var(--line); border-radius: 50%; position: relative; margin: 0 auto; animation: spin 2.4s linear infinite; }
+  .orbit::before { content:""; position:absolute; inset: 70px; border-radius:50%; background: radial-gradient(circle, #fff1c9, var(--gold) 55%, #b8862d); box-shadow: 0 0 40px var(--gold); }
+  .orbit i { position:absolute; top:-7px; left:calc(50% - 7px); width:14px; height:14px; border-radius:50%; background: var(--ice); box-shadow: 0 0 14px var(--ice); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes rise { from { opacity:.0; transform: translateY(10px);} to { opacity:1; transform:none; } }
+  .rise { animation: rise .5s ease both; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 10px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-weight: 500; color: var(--dim); font-size: 12px; }
+  th button { color: inherit; cursor: pointer; }
+  tr.row-click { cursor: pointer; }
+  tr.row-click:hover td { background: rgba(255,255,255,.03); }
+  .scroll-x { overflow-x: auto; }
+  .ai-box { border: 1px dashed var(--line); border-radius: 16px; }
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--star); color: var(--void); padding: 10px 18px; border-radius: 999px; font-weight: 600; z-index: 50; }
+  svg text { font-family: var(--f-body); }
+  @media (prefers-reduced-motion: reduce) { .orbit, .rise { animation: none; } .progress > i { transition: none; } }
+</style>
+
+<style>body{margin:0} :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} img{max-width:100%}</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<!-- ───────── 1. 시작 화면 ───────── -->
+<section id="v-start" class="wrap">
+  <div class="rise flex flex-col gap-6">
+    <p class="eyebrow">NASA 외계행성 아카이브 · 태양계 행성</p>
+    <h1 class="text-[34px] leading-tight sm:text-[42px]">우주 어딘가에<br>나와 닮은 행성이 있다</h1>
+    <p class="text-dim">질문 8개에 답하면, 실제로 관측된 행성 <span class="n-all">24</span>개 가운데 당신의 성향과 가장 가까운 행성을 찾아 드려요. 성격은 행성의 <b class="text-star font-medium">온도, 공전 속도, 크기, 거리</b>라는 네 가지 실제 데이터 축 위에서 비교됩니다.</p>
+
+    <div class="card p-5 grid grid-cols-2 gap-4" aria-label="성격 축 네 가지">
+      <div class="min-w-0"><p class="eyebrow" style="color:var(--ember)">온도</p><p class="text-sm text-dim">뜨거운 열정 ↔ 차분한 냉정</p></div>
+      <div class="min-w-0"><p class="eyebrow" style="color:var(--ember)">공전 속도</p><p class="text-sm text-dim">빠른 즉흥 ↔ 느긋한 신중</p></div>
+      <div class="min-w-0"><p class="eyebrow" style="color:var(--ice)">크기</p><p class="text-sm text-dim">단단한 현실 ↔ 거대한 상상</p></div>
+      <div class="min-w-0"><p class="eyebrow" style="color:var(--ice)">거리</p><p class="text-sm text-dim">익숙한 안식 ↔ 미지의 탐험</p></div>
+    </div>
+
+    <div class="flex flex-wrap gap-3">
+      <button id="btn-start" class="btn btn-main">테스트 시작하기</button>
+      <button class="btn btn-ghost" data-go="explore">행성 지도 먼저 보기</button>
+    </div>
+    <p class="text-xs text-faint">약 2분 · 결과는 이 기기에서만 계산되고 어디에도 저장되지 않아요</p>
+  </div>
+</section>
+
+<!-- ───────── 2. 질문 ───────── -->
+<section id="v-quiz" class="wrap" hidden>
+  <div class="flex items-center justify-between gap-4 mb-3">
+    <button id="btn-back" class="text-sm text-dim hover:text-star">← 이전</button>
+    <span id="q-count" class="mono text-sm text-dim">1 / 8</span>
+  </div>
+  <div class="progress mb-6" role="progressbar" aria-valuemin="0" aria-valuemax="8" id="q-bar-wrap"><i id="q-bar" style="width:0%"></i></div>
+  <div id="q-card" class="card p-6 flex flex-col gap-5"></div>
+</section>
+
+<!-- ───────── 3. 로딩 ───────── -->
+<section id="v-loading" class="wrap" hidden>
+  <div class="flex flex-col items-center gap-8 pt-16 text-center">
+    <div class="orbit"><i></i></div>
+    <div>
+      <p class="eyebrow mb-2">관측 중</p>
+      <p id="load-text" class="font-display text-xl">행성들의 온도를 비교하고 있어요</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 4. 결과 ───────── -->
+<section id="v-result" class="wrap" hidden></section>
+
+<!-- ───────── 5. 행성 지도 ───────── -->
+<section id="v-explore" class="wrap wide" hidden>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <button class="text-sm text-dim hover:text-star" data-go="back">← 돌아가기</button>
+      <button class="btn btn-ghost text-sm" data-go="start" style="padding:9px 16px">테스트 하러 가기</button>
+    </div>
+    <div>
+      <p class="eyebrow mb-2">행성 지도</p>
+      <h2 class="text-3xl mb-2"><span class="n-all">24</span>개 행성, 한 장의 지도</h2>
+      <p class="text-dim">가로는 한 바퀴 도는 데 걸리는 시간, 세로는 온도예요. 원의 크기는 행성의 크기를 나타냅니다. 점을 누르면 그 행성의 카드가 열려요.</p>
+    </div>
+    <div class="flex flex-wrap gap-2" id="legend"></div>
+    <div class="card p-3 sm:p-5 scroll-x"><svg id="map" viewBox="0 0 820 520" style="width:100%;min-width:560px;height:auto" role="img" aria-label="공전주기와 온도로 본 행성 분포"></svg></div>
+
+    <div class="card p-3 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-xl">데이터 표</h3>
+        <span class="text-xs text-faint">머리글을 누르면 정렬돼요</span>
+      </div>
+      <div class="scroll-x"><table class="text-sm" id="tbl"></table></div>
+    </div>
+
+    <div class="card p-5 flex flex-col gap-3 text-sm text-dim">
+      <h3 class="text-xl text-star">매칭은 이렇게 계산돼요</h3>
+      <p>1. 각 행성의 실제 데이터(평형온도, 공전주기, 반지름, 태양으로부터의 거리)를 전체 행성 안에서 순위로 바꿔 −1에서 +1 사이 점수로 만들어요. 그래서 모든 축이 같은 무게를 가집니다.</p>
+      <p>2. 질문 8개는 축마다 2개씩이에요. 고른 답의 점수를 평균하면 당신도 같은 네 축 위의 한 점이 됩니다.</p>
+      <p>3. 네 축 공간에서 당신과 가장 가까운 행성이 1위, 그 다음이 2·3위예요. 일치도는 거리가 0이면 100%, 가장 멀면 0%로 환산한 값이에요.</p>
+      <p class="text-faint">데이터 기준: NASA Exoplanet Archive(외계행성), NASA Planetary Fact Sheet(태양계). 외계행성 온도는 별빛만으로 계산한 평형온도 추정치이고, 태양계 행성은 평균 온도예요. Proxima Cen b는 반지름이 측정되지 않아 최소 질량으로 추정한 값을 썼어요.</p>
+    </div>
+  </div>
+</section>
+
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script>
+/* ════════════════ 데이터 ════════════════
+   T: 온도(K) — 외계행성은 평형온도 추정, 태양계는 평균 온도
+   P: 공전주기(일)  R: 반지름(지구=1)  D: 태양으로부터 거리(광년)
+   출처: NASA Exoplanet Archive overview, NASA Planetary Fact Sheet  */
+const AU = 1.581e-5; // 1 AU를 광년으로
+const PLANETS = [
+  // ── 외계행성 ──
+  { id:'kepler-186-f', name:'케플러-186f', en:'Kepler-186 f', kind:'exo', T:188, P:129.9, R:1.17, D:579,
+    distLabel:'지구에서 579광년', tempLabel:'약 −85°C (평형온도)', periodLabel:'130일', sizeLabel:'지구의 1.17배',
+    found:'2014 · 케플러 망원경 · 통과법', host:'적색왜성 Kepler-186 (약 3,900 K)',
+    colors:['#c46a4a','#6b2f2a'], glow:'rgba(255,140,100,.28)',
+    type:'붉은 노을 아래의 다정한 균형가', keys:['안정','조화','은근한 따뜻함'],
+    story:'처음으로 발견된 "지구 크기의 생명가능지대 행성"이에요. 별빛이 지구보다 약해서 한낮에도 해 질 녘처럼 붉은 빛이 내려요. 극단으로 치우치지 않고 주변을 편안하게 만드는 당신처럼, 너무 뜨겁지도 차갑지도 않은 자리를 지키고 있죠.',
+    facts:['지구가 받는 햇빛의 약 3분의 1만 받아요.','같은 별을 도는 형제 행성이 5개예요.'] },
+  { id:'55-cnc-e', name:'게자리 55 e', en:'55 Cancri e', kind:'exo', T:1960, P:0.737, R:1.88, D:41,
+    distLabel:'지구에서 41광년', tempLabel:'약 1,690°C (평형온도)', periodLabel:'17.7시간', sizeLabel:'지구의 1.88배',
+    found:'2004 · 시선속도법', host:'G형 주계열성 55 Cancri A',
+    colors:['#ffe9b0','#e2702f'], glow:'rgba(255,200,120,.38)',
+    type:'압력 속에서 빛나는 다이아몬드 완벽주의자', keys:['집중','승부욕','단단한 내면'],
+    story:'1년이 18시간도 안 되는, 별에 바싹 붙어 도는 초고온 행성이에요. 탄소가 풍부하다면 내부가 다이아몬드일 수 있다는 가설로 유명해졌죠. 뜨거운 압박 속에서 오히려 단단해지고, 한번 정한 목표는 끝까지 밀어붙이는 당신과 닮았어요.',
+    facts:['"다이아몬드 행성"은 2012년 제기된 가설이고, 이후 관측에서는 두꺼운 대기 가능성도 나왔어요.','맨눈으로 보이는 별을 도는 행성이라 망원경 없이도 그 별을 찾을 수 있어요.'] },
+  { id:'hd-189733-b', name:'HD 189733 b', en:'HD 189733 b', kind:'exo', T:1200, P:2.219, R:12.7, D:64.5,
+    distLabel:'지구에서 64.5광년', tempLabel:'약 930°C (평형온도)', periodLabel:'2.2일', sizeLabel:'지구의 12.7배',
+    found:'2005 · 시선속도법', host:'K형 주황색 별 HD 189733',
+    colors:['#7fb8ff','#1d3f8f'], glow:'rgba(110,170,255,.38)',
+    type:'파란 겉모습 속 폭풍 같은 열정가', keys:['반전 매력','에너지','솔직함'],
+    story:'멀리서 보면 지구처럼 맑은 파란색이지만, 실제로는 유리 성분 입자가 초속 수 km 바람에 옆으로 휘날리는 행성이에요. 첫인상은 차분한데 가까워지면 열정과 에너지가 쏟아지는 당신의 반전 매력과 꼭 닮았어요.',
+    facts:['허블 망원경이 2013년 처음으로 이 행성의 "색"을 측정했어요.','2024년 제임스 웹 망원경이 황화수소(썩은 달걀 냄새 성분)를 검출했어요.'] },
+  { id:'kepler-16-b', name:'케플러-16b', en:'Kepler-16 b', kind:'exo', T:185, P:228.8, R:8.45, D:245,
+    distLabel:'지구에서 245광년', tempLabel:'약 −90°C (평형온도 추정)', periodLabel:'229일', sizeLabel:'지구의 8.45배',
+    found:'2011 · 케플러 망원경 · 통과법', host:'서로를 도는 두 별 (쌍성계)',
+    colors:['#d9c7a0','#6d5a3c'], glow:'rgba(255,220,160,.25)', twin:true,
+    type:'두 개의 태양을 품은 다재다능 사교가', keys:['다재다능','관계 중심','두 세계의 균형'],
+    story:'두 개의 별을 함께 도는 것이 처음 확인된 행성이에요. 이 행성에서는 해가 두 번 뜨고 두 번 져요. 서로 다른 두 그룹 사이를 자연스럽게 오가고, 여러 가지 매력을 동시에 가진 당신처럼요.',
+    facts:['두 별은 41일마다 서로를 한 바퀴 돌아요.','토성 정도 크기의 차가운 가스 행성이에요.'] },
+  { id:'trappist-1-e', name:'트라피스트-1e', en:'TRAPPIST-1 e', kind:'exo', T:250, P:6.10, R:0.92, D:40.7,
+    distLabel:'지구에서 약 41광년', tempLabel:'약 −23°C (평형온도)', periodLabel:'6.1일', sizeLabel:'지구의 0.92배',
+    found:'2017 · 통과법', host:'초저온 적색왜성 TRAPPIST-1 (M8)',
+    colors:['#9fb6c9','#3c556b'], glow:'rgba(160,200,230,.28)',
+    type:'일곱 형제 사이의 든든한 중재자', keys:['협동','책임감','공동체'],
+    story:'작은 별 하나를 지구 크기 행성 7개가 촘촘히 도는 가족 같은 행성계의 일원이에요. 그중에서도 물이 액체로 있을 가능성이 높은 자리에 있어 가장 주목받죠. 무리 안에서 조용히 균형을 잡아 주는 당신 같은 존재예요.',
+    facts:['이 행성에서 보면 이웃 행성이 하늘에 달보다 크게 보일 수도 있어요.','한쪽 면만 별을 바라보는 조석 고정 상태일 가능성이 커요.'] },
+  { id:'proxima-cen-b', name:'프록시마 b', en:'Proxima Centauri b', kind:'exo', T:234, P:11.19, R:1.1, D:4.24,
+    distLabel:'지구에서 4.24광년', tempLabel:'약 −39°C (평형온도)', periodLabel:'11.2일', sizeLabel:'지구의 약 1.1배 (추정)',
+    found:'2016 · 시선속도법', host:'태양에서 가장 가까운 별, 프록시마 센타우리',
+    colors:['#b07d62','#4a2f26'], glow:'rgba(220,140,110,.28)',
+    type:'가장 가까운 곳의 묵묵한 버팀목', keys:['꾸준함','회복력','곁을 지킴'],
+    story:'태양계 밖에서 우리와 가장 가까운 행성이에요. 자주 폭발하는 성질 급한 별 곁에서도 묵묵히 궤도를 지키고 있죠. 화려하게 드러내진 않아도 가까운 사람 곁을 오래 지키는 당신과 닮았어요.',
+    facts:['빛의 속도로도 4년 넘게 걸리는 거리지만, 외계행성 중에선 압도적으로 가까워요.','반지름은 아직 측정되지 않았고, 질량은 최소 지구의 1.07배예요.'] },
+  { id:'k2-18-b', name:'K2-18b', en:'K2-18 b', kind:'exo', T:255, P:32.94, R:2.4, D:124,
+    distLabel:'지구에서 124광년', tempLabel:'약 −18°C (평형온도)', periodLabel:'33일', sizeLabel:'지구의 약 2.4배',
+    found:'2015 · K2 미션 · 통과법', host:'적색왜성 K2-18',
+    colors:['#7ad0c4','#21566a'], glow:'rgba(120,220,210,.3)',
+    type:'아직 다 밝혀지지 않은 깊은 바다의 몽상가', keys:['호기심','깊이','가능성'],
+    story:'대기에서 수증기, 그리고 메탄과 이산화탄소가 검출된 행성이에요. 전체가 바다로 덮인 "하이션" 행성일지 과학자들이 아직 논쟁 중이죠. 겉으로 드러난 것보다 훨씬 깊은 이야기를 품고 있는 당신처럼요.',
+    facts:['2023년 제임스 웹 망원경이 메탄과 이산화탄소를 검출했어요.','지구와 해왕성 사이 크기인 "미니 해왕성"이에요.'] },
+  { id:'kelt-9-b', name:'켈트-9b', en:'KELT-9 b', kind:'exo', T:4050, P:1.481, R:21.2, D:670,
+    distLabel:'지구에서 약 670광년', tempLabel:'약 3,800°C (평형온도)', periodLabel:'1.5일', sizeLabel:'지구의 약 21배',
+    found:'2017 · 통과법', host:'뜨거운 청백색 별 KELT-9 (약 10,000 K)',
+    colors:['#fff6e0','#ff8a3d'], glow:'rgba(255,170,90,.5)',
+    type:'모든 걸 불태우는 최강 열정가', keys:['몰입','카리스마','전력 질주'],
+    story:'지금까지 알려진 행성 중 가장 뜨거운 축에 드는 행성이에요. 낮 쪽 온도가 웬만한 별보다 높아서 대기가 우주로 흩어지고 있을 정도죠. 하고 싶은 일이 생기면 온 힘을 쏟아붓는 당신의 불꽃 같은 에너지 그대로예요.',
+    facts:['낮 쪽 온도는 약 4,300°C로 추정돼요.','별의 적도가 아니라 극 위를 지나는 기울어진 궤도를 돌아요.'] },
+  { id:'hd-80606-b', name:'HD 80606 b', en:'HD 80606 b', kind:'exo', T:1000, P:111.4, R:11.0, D:217,
+    distLabel:'지구에서 217광년', tempLabel:'약 530~1,230°C를 오감', periodLabel:'111일', sizeLabel:'지구의 약 11배',
+    found:'2001 · 시선속도법', host:'태양과 비슷한 G형 별 HD 80606',
+    colors:['#e3a36b','#5b2d4a'], glow:'rgba(240,160,110,.32)',
+    type:'롤러코스터 같은 감성의 예술가', keys:['감수성','몰입과 휴식','극적인 변화'],
+    story:'길쭉한 타원 궤도를 도는 행성이에요. 별에서 멀리 떨어져 있다가 몇 시간 만에 바짝 다가가며 온도가 수백 도씩 치솟아요. 조용하다가도 꽂히면 누구보다 뜨거워지는, 감정의 폭이 넓고 풍부한 당신과 닮았어요.',
+    facts:['궤도 이심률 0.93으로, 알려진 행성 중 가장 찌그러진 궤도 중 하나예요.','별에 가장 가까워질 때 6시간 만에 수백 도가 오르는 것이 관측됐어요.'] },
+  { id:'wd-1856-534-b', name:'WD 1856+534 b', en:'WD 1856+534 b', kind:'exo', T:163, P:1.408, R:10.4, D:80.7,
+    distLabel:'지구에서 81광년', tempLabel:'약 −110°C (평형온도)', periodLabel:'34시간', sizeLabel:'지구의 10.4배',
+    found:'2020 · TESS · 통과법', host:'백색왜성 WD 1856+534 (죽은 별의 핵)',
+    colors:['#c9d3e6','#4a5570'], glow:'rgba(200,215,240,.25)',
+    type:'모든 게 끝난 뒤에도 남은 생존자', keys:['회복력','담담함','끈기'],
+    story:'어머니 별이 수명을 다해 지구만 한 백색왜성으로 쪼그라든 뒤에도 그 곁을 34시간마다 도는 거대 행성이에요. 별 바로 옆인데도 별빛이 약해 아주 차갑죠. 큰일을 겪고도 담담하게 제 궤도를 지키는 당신의 단단함과 닮았어요.',
+    facts:['행성이 자기 별보다 약 7배나 커요. 별은 지구만 하고, 행성은 목성만 해요.','별이 죽어 가는 과정을 견뎠거나, 그 뒤에 안쪽으로 옮겨 온 것으로 보여요.','2025년 제임스 웹 망원경이 이 행성이 내는 희미한 열을 직접 포착했어요.'] },
+  { id:'kepler-51-d', name:'케플러-51d', en:'Kepler-51 d', kind:'exo', T:380, P:130.19, R:9.7, D:2557,
+    distLabel:'지구에서 약 2,560광년', tempLabel:'약 100°C (계산 추정)', periodLabel:'130일', sizeLabel:'지구의 9.7배',
+    found:'2014 · 케플러 망원경 · 통과법', host:'태양과 비슷한 G형 별 Kepler-51',
+    colors:['#f6d7e8','#a77fb4'], glow:'rgba(245,200,230,.3)',
+    type:'솜사탕처럼 가벼운 마음의 낙천가', keys:['유연함','상상력','가벼운 발걸음'],
+    story:'크기는 토성만 한데 질량은 지구의 몇 배밖에 안 되는, 솜사탕처럼 푸석한 "슈퍼퍼프" 행성이에요. 겉은 크고 부드러운 안개로 둘러싸여 있죠. 무거운 일도 가볍게 받아넘기고, 마음속에 큰 상상을 품고 사는 당신과 닮았어요.',
+    facts:['밀도가 물의 약 30분의 1로, 알려진 행성 중 가장 가벼운 축에 들어요.','2024년 같은 별을 도는 네 번째 행성이 새로 발견됐어요.','허블 망원경으로 봐도 높은 안개층 때문에 대기 성분이 거의 보이지 않았어요 (2020).'] },
+  { id:'wasp-17-b', name:'WASP-17b', en:'WASP-17 b', kind:'exo', T:1740, P:3.735, R:21.0, D:1324,
+    distLabel:'지구에서 약 1,320광년', tempLabel:'약 1,470°C (평형온도)', periodLabel:'3.7일', sizeLabel:'지구의 약 21배',
+    found:'2009 · 통과법', host:'F형 별 WASP-17',
+    colors:['#ffd2a6','#8c4a6b'], glow:'rgba(255,190,150,.32)',
+    type:'남들과 반대로 도는 마이웨이', keys:['독립심','개성','반전'],
+    story:'별이 자전하는 방향과 반대로 도는 "역행 궤도"로 처음 알려진 행성 중 하나예요. 구름 속에는 반짝이는 석영 결정이 떠다니죠. 모두가 한 방향으로 갈 때 자기 길을 가는, 개성 넘치는 당신과 닮았어요.',
+    facts:['별의 자전과 반대 방향으로 공전해요.','2023년 제임스 웹 망원경이 구름 속에서 석영(수정) 결정을 찾아냈어요.','질량은 목성의 절반쯤인데 크기는 거의 두 배라 아주 푸석해요.'] },
+  { id:'gj-436-b', name:'글리제 436 b', en:'GJ 436 b', kind:'exo', T:650, P:2.644, R:4.17, D:31.8,
+    distLabel:'지구에서 32광년', tempLabel:'약 380°C (평형온도 추정)', periodLabel:'2.6일', sizeLabel:'지구의 4.2배',
+    found:'2004 · 시선속도법', host:'적색왜성 GJ 436',
+    colors:['#9ec9e8','#3b5f8a'], glow:'rgba(150,200,240,.3)',
+    type:'불타는 얼음, 모순을 품은 매력가', keys:['양면성','털털함','흔적을 남김'],
+    story:'혜성처럼 긴 수소 꼬리를 끌고 다니는 해왕성급 행성이에요. 수백 도로 뜨거운데도 높은 압력 때문에 "뜨거운 얼음"이 있을 수 있다는 가설로 유명하죠. 차가워 보이지만 뜨겁고, 지나간 자리에 늘 여운을 남기는 당신과 닮았어요.',
+    facts:['허블 망원경이 혜성처럼 길게 늘어진 수소 꼬리를 발견했어요 (2015).','"불타는 얼음 행성"이라는 별명은 아직 가설이에요.','해왕성과 크기가 비슷한 "따뜻한 해왕성"이에요.'] },
+  { id:'hr-8799-b', name:'HR 8799 b', en:'HR 8799 b', kind:'exo', T:1200, P:170000, R:13, D:134.5,
+    distLabel:'지구에서 134광년', tempLabel:'약 900°C (스스로 내는 열)', periodLabel:'약 460년', sizeLabel:'지구의 약 13배',
+    found:'2008 · 직접 촬영', host:'젊은 A형 별 HR 8799',
+    colors:['#ffb38a','#6b2f4a'], glow:'rgba(255,170,130,.3)',
+    type:'멀리서 큰 그림을 그리는 느긋한 거인', keys:['장기전','큰 그림','신비로움'],
+    story:'망원경으로 직접 사진이 찍힌 행성이에요. 별에서 아주 멀리 떨어져 한 바퀴 도는 데 약 460년이 걸려요. 태어난 지 얼마 안 돼 아직 스스로 열을 내죠. 당장의 결과보다 긴 시간을 보고 크게 움직이는 당신과 닮았어요.',
+    facts:['행성 여러 개가 한 장의 사진에 직접 찍힌 최초의 행성계 중 하나예요 (2008).','몇 년 치 사진을 이어 붙이면 행성 4개가 별을 도는 모습이 영상처럼 보여요.','별에서 떨어진 거리가 태양에서 해왕성까지의 2배가 넘어요.'] },
+  { id:'51-peg-b', name:'페가수스자리 51 b', en:'51 Pegasi b', kind:'exo', T:1280, P:4.231, R:12.5, D:50.4,
+    distLabel:'지구에서 50광년', tempLabel:'약 1,000°C (계산 추정)', periodLabel:'4.2일', sizeLabel:'반지름 측정 안 됨 (목성급 추정)',
+    found:'1995 · 시선속도법', host:'태양과 비슷한 G형 별 51 Pegasi',
+    colors:['#f4c58a','#7a4a2a'], glow:'rgba(250,200,140,.3)',
+    type:'처음의 문을 연 개척자', keys:['선구자','용기','고정관념 깨기'],
+    story:'태양과 비슷한 별을 도는 행성으로는 처음 발견된 행성이에요. "거대 행성은 별에서 멀리 있다"는 상식을 깨고 4일 만에 별을 한 바퀴 돌았죠. 아무도 가 보지 않은 길을 먼저 열어 사람들의 생각을 바꾸는 당신과 닮았어요.',
+    facts:['이 발견으로 마요르와 쿠엘로가 2019년 노벨 물리학상을 받았어요.','이 행성 이후 "뜨거운 목성"이라는 새로운 종류가 생겼어요.','별 앞을 지나가지 않아서 크기는 아직 직접 잰 적이 없어요.'] },
+  { id:'ltt-9779-b', name:'LTT 9779 b', en:'LTT 9779 b', kind:'exo', T:1978, P:0.792, R:4.72, D:262,
+    distLabel:'지구에서 262광년', tempLabel:'약 1,700°C (평형온도)', periodLabel:'19시간', sizeLabel:'지구의 4.7배',
+    found:'2020 · TESS · 통과법', host:'G형 별 LTT 9779',
+    colors:['#f2f5ff','#8a93b8'], glow:'rgba(230,235,255,.45)',
+    type:'거울처럼 반짝이는 자기관리왕', keys:['자기관리','빛나는 존재감','희소성'],
+    story:'받은 빛의 약 80%를 되돌려 보내는, 알려진 가장 반짝이는 외계행성이에요. 금속 성분 구름이 거울 역할을 하죠. 뜨거운 환경에서도 자신을 반짝이게 가꾸는, 어디서나 눈에 띄는 당신과 닮았어요.',
+    facts:['유럽 CHEOPS 망원경 관측으로 반사율이 약 80%로 측정됐어요 (2023).','이렇게 별에 가까운 해왕성급 행성은 드물어서 "해왕성 사막"의 희귀종이라 불려요.','1년이 19시간이에요.'] },
+  // ── 태양계 ──
+  { id:'mercury', name:'수성', en:'Mercury', kind:'sol', T:440, P:88.0, R:0.383, D:0.387*AU,
+    distLabel:'태양에서 0.39 AU · 빛으로 3분', tempLabel:'평균 167°C', periodLabel:'88일', sizeLabel:'지구의 0.38배',
+    found:'고대부터 알려짐', host:'태양',
+    colors:['#b9b2a8','#5b5650'], glow:'rgba(220,210,200,.22)',
+    type:'누구보다 빠른 실행가', keys:['순발력','실행력','솔직함'],
+    story:'태양계에서 가장 빨리 공전하는 행성이에요. 낮에는 400°C가 넘고 밤에는 −170°C까지 떨어지죠. 생각보다 몸이 먼저 움직이고, 좋고 싫음이 분명한 당신의 빠른 템포와 닮았어요.',
+    facts:['태양계에서 가장 작은 행성이에요.','대기가 거의 없어 낮과 밤의 온도 차가 600°C에 가까워요.'] },
+  { id:'venus', name:'금성', en:'Venus', kind:'sol', T:737, P:224.7, R:0.949, D:0.723*AU,
+    distLabel:'태양에서 0.72 AU · 빛으로 6분', tempLabel:'평균 464°C', periodLabel:'225일', sizeLabel:'지구의 0.95배',
+    found:'고대부터 알려짐', host:'태양',
+    colors:['#f3d9a4','#b98a4a'], glow:'rgba(250,215,150,.32)',
+    type:'자기만의 방향으로 도는 우아한 고집쟁이', keys:['미적 감각','소신','강렬함'],
+    story:'밤하늘에서 가장 밝게 빛나는 아름다운 행성이지만, 두꺼운 구름 아래는 태양계에서 가장 뜨거운 곳이에요. 다른 행성들과 반대 방향으로 자전하죠. 남들이 뭐라 해도 자기만의 방식을 지키는 당신과 닮았어요.',
+    facts:['금성의 하루(자전)는 금성의 1년보다 길어요.','태양에 더 가까운 수성보다도 뜨거워요.'] },
+  { id:'earth', name:'지구', en:'Earth', kind:'sol', T:288, P:365.25, R:1.0, D:1.0*AU,
+    distLabel:'태양에서 1 AU · 빛으로 8분 20초', tempLabel:'평균 15°C', periodLabel:'365일', sizeLabel:'기준 (1배)',
+    found:'우리 집', host:'태양',
+    colors:['#5fa8e8','#1f5a3a'], glow:'rgba(110,180,255,.32)',
+    type:'모두가 머물고 싶은 따뜻한 집', keys:['포용력','균형','생명력'],
+    story:'지금까지 생명이 확인된 유일한 행성이에요. 너무 뜨겁지도 차갑지도 않은 딱 좋은 거리에 있죠. 극단으로 가지 않고 주변 사람들이 편하게 기댈 수 있게 해 주는 당신 같은 행성이에요.',
+    facts:['표면의 약 71%가 바다예요.','달이 자전축을 안정시켜 계절이 비교적 일정해요.'] },
+  { id:'mars', name:'화성', en:'Mars', kind:'sol', T:208, P:687, R:0.532, D:1.524*AU,
+    distLabel:'태양에서 1.52 AU · 빛으로 13분', tempLabel:'평균 −65°C', periodLabel:'687일', sizeLabel:'지구의 0.53배',
+    found:'고대부터 알려짐', host:'태양',
+    colors:['#e07a4f','#7a2f1d'], glow:'rgba(240,120,80,.3)',
+    type:'차가운 땅 위의 묵묵한 개척자', keys:['도전','인내','실용'],
+    story:'춥고 건조하지만 인류가 가장 먼저 발을 디디려는 행성이에요. 태양계에서 가장 높은 화산과 가장 긴 협곡을 가졌죠. 말보다 행동으로 묵묵히 길을 여는 당신과 닮았어요.',
+    facts:['올림푸스 화산은 에베레스트의 약 2.5배 높이예요.','지금도 여러 대의 탐사 로버가 화성 표면을 달리고 있어요.'] },
+  { id:'jupiter', name:'목성', en:'Jupiter', kind:'sol', T:165, P:4331, R:11.21, D:5.20*AU,
+    distLabel:'태양에서 5.2 AU · 빛으로 43분', tempLabel:'평균 −110°C', periodLabel:'11.9년', sizeLabel:'지구의 11.2배',
+    found:'고대부터 알려짐', host:'태양',
+    colors:['#e6c39a','#8a5a3a'], glow:'rgba(230,190,140,.28)',
+    type:'모두를 품는 큰 그릇의 리더', keys:['포용','스케일','보호 본능'],
+    story:'태양계에서 가장 큰 행성으로, 거대한 중력으로 혜성과 소행성을 끌어당겨 안쪽 행성들을 지켜 줘요. 수많은 위성을 거느리고 있죠. 큰 꿈을 꾸면서도 주변 사람을 든든히 챙기는 당신과 닮았어요.',
+    facts:['대적점은 지구가 통째로 들어갈 만큼 큰 폭풍이에요.','다른 모든 행성을 합친 질량의 2배가 넘어요.'] },
+  { id:'saturn', name:'토성', en:'Saturn', kind:'sol', T:134, P:10747, R:9.45, D:9.58*AU,
+    distLabel:'태양에서 9.6 AU · 빛으로 1시간 20분', tempLabel:'평균 −140°C', periodLabel:'29.4년', sizeLabel:'지구의 9.4배',
+    found:'고대부터 알려짐', host:'태양',
+    colors:['#ead7a8','#9b7d4a'], glow:'rgba(240,220,170,.26)', ring:true,
+    type:'여유와 품격을 두른 낭만가', keys:['여유','낭만','자기만의 세계'],
+    story:'아름다운 고리를 두른 태양계의 보석이에요. 밀도가 물보다 낮아 거대한 욕조가 있다면 물에 뜰 거예요. 서두르지 않고 자기 속도로 큰 세계를 꾸려 가는 당신의 여유로운 품격과 닮았어요.',
+    facts:['고리는 대부분 얼음 조각으로 이루어져 있어요.','확인된 위성 수가 태양계에서 가장 많아요.'] },
+  { id:'uranus', name:'천왕성', en:'Uranus', kind:'sol', T:76, P:30589, R:4.01, D:19.2*AU,
+    distLabel:'태양에서 19.2 AU · 빛으로 2시간 40분', tempLabel:'평균 −195°C', periodLabel:'84년', sizeLabel:'지구의 4.0배',
+    found:'1781 · 윌리엄 허셜', host:'태양',
+    colors:['#b6ecef','#4fa3b0'], glow:'rgba(160,230,235,.28)',
+    type:'옆으로 누워 구르는 독창적인 괴짜', keys:['독창성','쿨함','엉뚱한 시선'],
+    story:'자전축이 98도나 기울어 옆으로 누운 채 굴러가듯 태양을 도는 행성이에요. 망원경으로 처음 발견된 행성이기도 하죠. 남들과 다른 각도로 세상을 보고, 차분하지만 엉뚱한 당신과 닮았어요.',
+    facts:['극지방은 42년 동안 낮, 42년 동안 밤이 계속돼요.','메탄 때문에 청록색으로 보여요.'] },
+  { id:'neptune', name:'해왕성', en:'Neptune', kind:'sol', T:72, P:59800, R:3.88, D:30.1*AU,
+    distLabel:'태양에서 30.1 AU · 빛으로 4시간 10분', tempLabel:'평균 −200°C', periodLabel:'164.8년', sizeLabel:'지구의 3.9배',
+    found:'1846 · 수학 계산으로 먼저 예측', host:'태양',
+    colors:['#5f86ff','#1b2c80'], glow:'rgba(100,140,255,.32)',
+    type:'고요한 겉모습 아래 거센 바람의 사색가', keys:['깊은 사색','통찰','숨은 열정'],
+    story:'태양계 가장 바깥의 차갑고 푸른 행성이지만, 태양계에서 가장 빠른 바람이 부는 곳이에요. 눈으로 보기 전에 수학 계산으로 먼저 찾아낸 행성이죠. 조용하지만 머릿속은 누구보다 바쁜 당신과 닮았어요.',
+    facts:['바람이 시속 2,000km 넘게 불어요.','발견된 뒤 태양을 겨우 한 바퀴(2011년) 돌았어요.'] },
+];
+
+/* ════════════════ 성격 축 ════════════════
+   각 축은 행성 데이터 하나에 대응합니다. 값은 전체 행성 안에서의 순위를 −1~+1로 바꾼 것.  */
+const AXES = [
+  { key:'heat',  field:'T', invert:false, label:'온도',     lo:'차분한 냉정', hi:'뜨거운 열정' },
+  { key:'tempo', field:'P', invert:true,  label:'공전 속도', lo:'느긋한 신중', hi:'빠른 즉흥' },
+  { key:'scale', field:'R', invert:false, label:'크기',     lo:'단단한 현실', hi:'거대한 상상' },
+  { key:'reach', field:'D', invert:false, label:'거리',     lo:'익숙한 안식', hi:'미지의 탐험' },
+];
+function rankScores(field, invert){
+  const sorted = PLANETS.map(p => p[field]).slice().sort((a,b)=>a-b);
+  const n = sorted.length;
+  return PLANETS.map(p => { const r = sorted.indexOf(p[field]); const s = -1 + 2*r/(n-1); return invert ? -s : s; });
+}
+AXES.forEach(ax => { const s = rankScores(ax.field, ax.invert); PLANETS.forEach((p,i) => { (p.v ||= {})[ax.key] = s[i]; }); });
+
+/* ════════════════ 질문 (축마다 2개) ════════════════ */
+const QUESTIONS = [
+  { axis:'heat', q:'금요일 밤, 갑자기 약속이 취소됐다. 나는?', opts:[
+    ['집에서 좋아하는 걸 하며 조용히 충전한다', -0.4], ['단톡방에 바로 "지금 나올 사람?"을 보낸다', 1],
+    ['휴대폰을 무음으로 해 두고 혼자만의 시간을 즐긴다', -1], ['친한 친구 한두 명에게만 연락해 본다', 0.4] ]},
+  { axis:'tempo', q:'친구들과 여행을 가기로 했다. 계획은?', opts:[
+    ['날짜별 동선 정도는 정해 둔다', -0.4], ['비행기표만 끊고 나머지는 가서 정한다', 1],
+    ['큰 틀만 잡고 그때그때 바꾼다', 0.4], ['분 단위 일정표와 플랜 B까지 준비한다', -1] ]},
+  { axis:'scale', q:'조별 과제에서 내가 주로 맡는 역할은?', opts:[
+    ['맡은 부분을 정확하고 꼼꼼하게 끝낸다', -0.4], ['처음 보는 아이디어와 큰 그림을 던진다', 1],
+    ['핵심 하나를 끝까지 깊게 파고든다', -1], ['여러 의견을 넓게 모아 하나로 엮는다', 0.4] ]},
+  { axis:'reach', q:'처음 가 보는 동네로 이사했다. 첫 주말에 나는?', opts:[
+    ['골목골목 처음 보는 가게부터 탐방한다', 1], ['원래 다니던 브랜드 매장부터 찾는다', -0.4],
+    ['옛 동네 친구들을 만나러 간다', -1], ['새로운 곳을 몇 군데 골라 가 본다', 0.4] ]},
+  { axis:'heat', q:'토론 수업에서 의견이 크게 갈렸다. 나는?', opts:[
+    ['할 말은 분명하게 하고 넘어간다', 0.4], ['굳이 부딪히지 않고 조용히 듣는다', -1],
+    ['목소리가 커지고, 설득될 때까지 끝까지 간다', 1], ['일단 듣고, 나중에 정리해서 말한다', -0.4] ]},
+  { axis:'tempo', q:'진로처럼 중요한 결정을 내릴 때 나는?', opts:[
+    ['확신이 들 때까지 몇 달이고 고민한다', -1], ['느낌이 오면 그 자리에서 정한다', 1],
+    ['충분히 알아보고 비교한 뒤 정한다', -0.4], ['일단 빠르게 정하고 하면서 고친다', 0.4] ]},
+  { axis:'scale', q:'지금 나에게 더 끌리는 문장은?', opts:[
+    ['"여러 가능성을 열어 두는 삶"', 0.4], ['"흔들리지 않는 단단한 기본기"', -1],
+    ['"세상을 바꿀 만큼 큰 꿈"', 1], ['"작아도 확실한 성취"', -0.4] ]},
+  { axis:'reach', q:'저녁 메뉴를 고르는 나의 방식은?', opts:[
+    ['단골집의 늘 먹던 메뉴가 최고다', -1], ['처음 보는 나라의 음식에 도전한다', 1],
+    ['익숙한 맛과 비슷한 걸 고른다', -0.4], ['가끔은 새로운 메뉴 하나쯤 시켜 본다', 0.4] ]},
+];
+
+/* ════════════════ 매칭 ════════════════ */
+function userVector(answers){
+  const v = {};
+  AXES.forEach(ax => {
+    const vals = QUESTIONS.map((q,i) => q.axis===ax.key && answers[i]!=null ? q.opts[answers[i]][1] : null).filter(x => x!=null);
+    const avg = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0;
+    v[ax.key] = Math.max(-1, Math.min(1, avg*1.25)); // 답이 가운데로 몰리는 것을 보정
+  });
+  return v;
+}
+function rank(u){
+  const maxD = Math.sqrt(AXES.length*4);
+  return PLANETS.map(p => {
+    const d = Math.sqrt(AXES.reduce((s,ax) => s + (u[ax.key]-p.v[ax.key])**2, 0));
+    return { p, d, pct: Math.round(100*(1 - d/maxD)) };
+  }).sort((a,b) => a.d-b.d);
+}
+
+/* ════════════════ 결과지 추가 데이터 ════════════════
+   g: 표면(가스 행성은 구름 꼭대기) 중력, 지구=1. 질량÷반지름² 으로 계산. null = 측정 안 됨
+   day: 하루 길이   nearKm: 태양계 행성이 지구에 가장 가까워질 때 거리(km)
+   url: NASA 데이터 페이지   */
+const ARCHIVE = 'https://exoplanetarchive.ipac.caltech.edu/overview/';
+const EXTRA = {
+  'kepler-16-b':   { g:1.5,  gNote:'질량 지구의 약 106배, 반지름 8.45배로 계산', day:'측정되지 않았어요', url:ARCHIVE+'Kepler-16' },
+  'kepler-186-f':  { g:null, gNote:'질량이 아직 측정되지 않아 계산할 수 없어요', day:'측정되지 않았어요', url:ARCHIVE+'Kepler-186' },
+  '55-cnc-e':      { g:2.3,  gNote:'질량 지구의 약 8배, 반지름 1.88배로 계산', day:'조석 고정 추정: 한쪽은 영원한 낮, 반대쪽은 영원한 밤', url:ARCHIVE+'55%20Cnc' },
+  'hd-189733-b':   { g:2.2,  gNote:'가스 행성이라 구름 꼭대기 기준', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'HD%20189733' },
+  'trappist-1-e':  { g:0.82, gNote:'질량 지구의 0.69배, 반지름 0.92배로 계산', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'TRAPPIST-1' },
+  'proxima-cen-b': { g:null, gNote:'반지름이 측정되지 않아 계산할 수 없어요', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'Proxima%20Cen' },
+  'k2-18-b':       { g:1.5,  gNote:'질량 약 8.6배, 반지름 약 2.4배로 계산한 추정치', day:'측정되지 않았어요 (조석 고정 가능성)', url:ARCHIVE+'K2-18' },
+  'kelt-9-b':      { g:2.0,  gNote:'가스 행성이라 구름 꼭대기 기준', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'KELT-9' },
+  'hd-80606-b':    { g:10,   gNote:'목성의 약 4배 질량이 목성만 한 크기에 담겨 있어요', day:'약 93시간 (2016년 관측 추정)', url:ARCHIVE+'HD%2080606' },
+  'wd-1856-534-b': { g:15,  gNote:'2025년 제임스 웹 관측 질량(목성의 약 5배) 기준, 구름 꼭대기', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'WD%201856+534' },
+  'kepler-51-d':   { g:0.06, gNote:'질량이 지구의 약 5.6배뿐이라 아주 작아요 (안개 꼭대기 기준)', day:'측정되지 않았어요', url:ARCHIVE+'Kepler-51' },
+  'wasp-17-b':     { g:0.5, gNote:'질량 추정치가 연구마다 달라 대략값이에요', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'WASP-17' },
+  'gj-436-b':      { g:1.3, gNote:'질량 지구의 약 22배, 반지름 4.2배로 계산', day:'조석 고정 추정', url:ARCHIVE+'GJ%20436' },
+  'hr-8799-b':     { g:13,  gNote:'질량 추정치(목성의 약 7배)가 연구마다 달라 대략값이에요', day:'측정되지 않았어요', url:ARCHIVE+'HR%208799' },
+  '51-peg-b':      { g:null, gNote:'별 앞을 지나가지 않아 반지름을 잴 수 없어서 계산할 수 없어요', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'51%20Peg' },
+  'ltt-9779-b':    { g:1.3, gNote:'질량 지구의 29배, 반지름 4.7배로 계산', day:'조석 고정 추정: 한쪽은 영원한 낮', url:ARCHIVE+'LTT%209779' },
+  'mercury': { g:0.38, gNote:'NASA 행성 자료표', day:'176일 (해 뜰 때부터 다음 해 뜰 때까지)', nearKm:7.7e7,  url:'https://science.nasa.gov/mercury/' },
+  'venus':   { g:0.90, gNote:'NASA 행성 자료표', day:'117일 (해가 서쪽에서 떠요)', nearKm:3.8e7,  url:'https://science.nasa.gov/venus/' },
+  'earth':   { g:1,    gNote:'기준', day:'24시간', nearKm:0, url:'https://science.nasa.gov/earth/' },
+  'mars':    { g:0.38, gNote:'NASA 행성 자료표', day:'24시간 40분', nearKm:5.46e7, url:'https://science.nasa.gov/mars/' },
+  'jupiter': { g:2.53, gNote:'가스 행성이라 구름 꼭대기 기준', day:'9시간 56분', nearKm:5.88e8, url:'https://science.nasa.gov/jupiter/' },
+  'saturn':  { g:1.07, gNote:'가스 행성이라 구름 꼭대기 기준', day:'10시간 39분', nearKm:1.2e9,  url:'https://science.nasa.gov/saturn/' },
+  'uranus':  { g:0.89, gNote:'얼음 거대 행성, 구름 꼭대기 기준', day:'17시간 14분', nearKm:2.58e9, url:'https://science.nasa.gov/uranus/' },
+  'neptune': { g:1.14, gNote:'얼음 거대 행성, 구름 꼭대기 기준', day:'16시간 6분', nearKm:4.3e9,  url:'https://science.nasa.gov/neptune/' },
+};
+PLANETS.forEach(p => Object.assign(p, EXTRA[p.id]));
+
+/* 궁합: 가장 뚜렷한 축에서 반대편에 있고 나머지 축은 가까운 행성 = 서로 채워 주는 행성.
+   네 축 모두에서 가장 먼 행성 = 정반대 궤도의 행성.  */
+function compat(u, excludeIds){
+  const S = AXES.slice().sort((a,b) => Math.abs(u[b.key]) - Math.abs(u[a.key]))[0];
+  const pool = PLANETS.filter(p => !excludeIds.includes(p.id));
+  const score = p => Math.abs(u[S.key] + p.v[S.key])*2 + Math.sqrt(AXES.filter(a => a!==S).reduce((s,a) => s + (u[a.key]-p.v[a.key])**2, 0));
+  const best = pool.slice().sort((a,b) => score(a)-score(b))[0];
+  const dist = p => Math.sqrt(AXES.reduce((s,a) => s + (u[a.key]-p.v[a.key])**2, 0));
+  const worst = pool.slice().sort((a,b) => dist(b)-dist(a))[0];
+  return { axis:S, side: u[S.key] >= 0 ? S.hi : S.lo, other: u[S.key] >= 0 ? S.lo : S.hi, best, worst };
+}
+function similarity(u1, u2){
+  const d = Math.sqrt(AXES.reduce((s,a) => s + (u1[a.key]-u2[a.key])**2, 0));
+  return Math.round(100*(1 - d/Math.sqrt(AXES.length*4)));
+}
+
+/* 지구에서 가는 시간: 빛(초속 299,792km), 보이저 1호(초속 약 17km)  */
+const LY_KM = 9.4607e12, C_KMS = 299792, VOYAGER_KMS = 17;
+function fmtDur(sec){
+  const min = sec/60, hr = min/60, day = hr/24, yr = day/365.25;
+  if(min < 1) return `${sec.toFixed(1)}초`;
+  if(hr < 1) return `${Math.round(min)}분`;
+  if(day < 2) return `${hr.toFixed(1)}시간`;
+  if(yr < 1) return `${Math.round(day)}일`;
+  if(yr < 10) return `${yr.toFixed(1)}년`;
+  if(yr < 10000) return `${Math.round(yr).toLocaleString('ko-KR')}년`;
+  return `약 ${Math.round(yr/10000).toLocaleString('ko-KR')}만 년`;
+}
+function travel(p){
+  const km = p.kind==='exo' ? p.D*LY_KM : p.nearKm;
+  if(!km) return null;
+  return { light: fmtDur(km/C_KMS), voyager: fmtDur(km/VOYAGER_KMS), note: p.kind==='exo' ? '' : '지구와 가장 가까워질 때 기준' };
+}
+
+/* 친구 비교 링크: #vs-01230123 처럼 답 번호 8개를 주소에 담아요 (이름 등 개인정보는 담지 않음) */
+const encodeAnswers = a => 'vs-' + a.map(x => x==null ? 0 : x).join('');
+function decodeAnswers(h){
+  const m = /^vs-([0-3]{8})$/.exec(h); return m ? m[1].split('').map(Number) : null;
+}
+
+/* 알아 두면 재밌는 사실 추가분 */
+const MORE_FACTS = {
+  'kepler-186-f':['생명가능지대의 바깥쪽 가장자리 근처를 돌아요.','1년이 130일이라 지구 나이로 20살이면 이 행성에선 56살이에요.'],
+  '55-cnc-e':['2011년 별 앞을 지나가는 모습이 관측되면서 크기가 밝혀졌어요.'],
+  'hd-189733-b':['낮과 밤의 온도 지도가 처음으로 그려진 외계행성이에요 (2007년, 스피처 망원경).'],
+  'kepler-16-b':['해가 두 개라서 맑은 날엔 그림자도 두 개 생길 수 있어요.'],
+  'trappist-1-e':['TRAPPIST-1의 행성 7개를 모두 합쳐도 그 궤도가 수성 궤도 안에 쏙 들어가요.'],
+  'proxima-cen-b':['어머니 별 프록시마 센타우리는 너무 어두워서 맨눈으로는 보이지 않아요.'],
+  'k2-18-b':['2019년, 생명가능지대 행성의 대기에서 처음으로 수증기가 검출됐어요.'],
+  'kelt-9-b':['낮 쪽은 너무 뜨거워서 수소 분자조차 쪼개질 정도예요.'],
+  'hd-80606-b':['111일 궤도의 대부분을 별에서 멀리 떨어져 보내고, 가까이 스쳐 가는 건 며칠뿐이에요.'],
+  'mercury':['태양에 가장 가깝지만, 극지방의 그늘진 크레이터 속에는 얼음이 있어요.'],
+  'venus':['표면 기압이 지구의 약 90배라서, 바닷속 900m 깊이에 있는 것과 비슷해요.'],
+  'earth':['태양계 행성 중 밀도가 가장 높아요.'],
+  'mars':['화성의 노을은 붉은색이 아니라 푸른빛이에요.'],
+  'jupiter':['하루가 약 10시간으로, 태양계에서 가장 빨리 자전해요.'],
+  'saturn':['북극에 지구 몇 개가 들어갈 만한 거대한 육각형 구름 무늬가 있어요.'],
+  'uranus':['지금까지 가까이 다녀온 탐사선은 1986년의 보이저 2호 한 대뿐이에요.'],
+  'neptune':['가장 큰 위성 트리톤은 해왕성의 자전과 반대 방향으로 돌아요.'],
+};
+PLANETS.forEach(p => { if(MORE_FACTS[p.id]) p.facts = p.facts.concat(MORE_FACTS[p.id]); });
+
+/* ════════════════ 행성 주민과의 대화 ════════════════
+   원하는 사람만 버튼을 눌러 시작해요. 1인당 하루 CHAT_LIMIT 번까지 말을 걸 수 있어요.
+   AI_CONFIG.chatEndpoint 가 비어 있으면 행성 데이터로 만든 데모 답변이 나와요.
+   ⚠ 브라우저 쪽 횟수 제한은 편의용이라 우회할 수 있어요. 비용을 실제로 막는 제한은 서버(프록시)에 둡니다.  */
+const CHAT_LIMIT = 4;
+const RESIDENTS = {
+  'kepler-186-f':  ['노을지기 루미','차분하고 다정한 말투'],
+  '55-cnc-e':      ['다이아 광부 카본','자신만만하고 씩씩한 말투'],
+  'hd-189733-b':   ['바람타기 블루','신나고 에너지 넘치는 말투'],
+  'kepler-16-b':   ['두 해의 안내자 듀오','사교적이고 수다스러운 말투'],
+  'trappist-1-e':  ['일곱째 집 이엘','차분하고 배려 깊은 말투'],
+  'proxima-cen-b': ['가장 가까운 이웃 프록','묵묵하지만 따뜻한 말투'],
+  'k2-18-b':       ['심해 몽상가 마레','몽환적이고 호기심 많은 말투'],
+  'kelt-9-b':      ['불꽃 질주자 켈','뜨겁고 열정적인 말투'],
+  'hd-80606-b':    ['궤도 시인 에이티','감성적이고 극적인 말투'],
+  'wd-1856-534-b': ['별의 마지막을 지킨 윈디','담담하고 단단한 말투'],
+  'kepler-51-d':   ['구름솜 푸프','몽글몽글 부드러운 말투'],
+  'wasp-17-b':     ['역주행 스텔','당당하고 쿨한 말투'],
+  'gj-436-b':      ['꼬리 달린 여행자 글리','털털하고 유쾌한 말투'],
+  'hr-8799-b':     ['먼 궤도의 에이치','느긋하고 신비로운 말투'],
+  '51-peg-b':      ['첫 번째 발견 페기','자부심 있고 친절한 말투'],
+  'ltt-9779-b':    ['거울 장인 미러','반짝반짝 자신감 있는 말투'],
+  'mercury':       ['날쌘 배달부 메리','빠르고 시원시원한 말투'],
+  'venus':         ['거꾸로 도는 비너','우아하고 소신 있는 말투'],
+  'earth':         ['옆집 주민 지오','편안하고 다정한 말투'],
+  'mars':          ['붉은 개척자 마루','담백하고 듬직한 말투'],
+  'jupiter':       ['큰형 조브','넉넉하고 든든한 말투'],
+  'saturn':        ['고리 장인 새턴','여유롭고 낭만적인 말투'],
+  'uranus':        ['누워 구르는 유라','엉뚱하고 쿨한 말투'],
+  'neptune':       ['바람 사색가 넵','조용하고 깊이 있는 말투'],
+};
+function chatLeft(){
+  const key = 'chat-' + new Date().toISOString().slice(0,10);
+  try { return Math.max(0, CHAT_LIMIT - (+localStorage.getItem(key) || 0)); } catch(e){ return chatLeft._mem ?? CHAT_LIMIT; }
+}
+function useChat(){
+  const key = 'chat-' + new Date().toISOString().slice(0,10);
+  try { localStorage.setItem(key, String((+localStorage.getItem(key) || 0) + 1)); } catch(e){ chatLeft._mem = (chatLeft._mem ?? CHAT_LIMIT) - 1; }
+}
+function chatPayload(result, messages){
+  const p = result.top.p, tr = travel(p);
+  return {
+    mode: 'chat',
+    resident: { name: RESIDENTS[p.id][0], tone: RESIDENTS[p.id][1] },
+    planet: { name:p.name, en:p.en, kind:p.kind, type:p.type, distance:p.distLabel, temperature:p.tempLabel, year:p.periodLabel,
+              size:p.sizeLabel, gravity:p.g, day:p.day, host:p.host, found:p.found, facts:p.facts, lightTravel: tr && tr.light },
+    user: AXES.map(ax => ({ label: ax.label, lo: ax.lo, hi: ax.hi, score: +result.u[ax.key].toFixed(2) })),
+    messages: messages.slice(-8),
+  };
+}
+async function askResident(result, messages){
+  if(!AI_CONFIG.chatEndpoint) return { source:'demo', text: demoReply(result, messages) };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), AI_CONFIG.timeoutMs);
+  try {
+    const res = await fetch(AI_CONFIG.chatEndpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(chatPayload(result, messages)), signal: ctrl.signal });
+    if(res.status === 429) return { source:'limit', text:'오늘은 우주 통신이 너무 많아서 잠깐 쉬어야 해요. 내일 다시 말을 걸어 주세요.' };
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return { source:'ai', text: (await res.json()).text };
+  } catch(e){
+    return { source:'demo', text: demoReply(result, messages) };
+  } finally { clearTimeout(t); }
+}
+function chatGreeting(result){
+  const p = result.top.p, [name] = RESIDENTS[p.id];
+  const S = AXES.slice().sort((a,b) => Math.abs(result.u[b.key]) - Math.abs(result.u[a.key]))[0];
+  const side = result.u[S.key] >= 0 ? S.hi : S.lo;
+  return `안녕하세요! 저는 ${p.name}에 사는 ${josa(name,'이에요','예요')}. 당신은 "${side}" 성향이 뚜렷하다고 들었어요. 우리 행성이랑 정말 닮았네요. 궁금한 거 있으면 물어보세요. 날씨, 하루 길이, 여기까지 오는 법, 뭐든지요!`;
+}
+function demoReply(result, messages){
+  const p = result.top.p, q = (messages[messages.length-1]?.content || '');
+  const has = (...w) => w.some(x => q.includes(x));
+  const tr = travel(p);
+  if(has('날씨','온도','덥','춥','뜨거','차가')) return `여기 온도는 ${p.tempLabel}예요. ${p.kind==='exo' ? '별빛만으로 계산한 값이라 실제로는 대기에 따라 달라질 수 있어요.' : '지구랑은 꽤 다르죠?'} 옷은 단단히 챙겨 오세요!`;
+  if(has('하루','시간','낮','밤','자전')) return `우리 행성의 하루는 "${p.day}"예요. 그리고 1년은 ${p.periodLabel}이에요. 생일이 꽤 자주, 혹은 아주 가끔 돌아오겠죠?`;
+  if(has('몸무게','무게','중력','점프')) return p.g!=null ? `여기선 체중계 숫자가 지구의 ${p.g}배로 나와요. ${p.g > 1 ? '몸이 무거워서 점프하기가 힘들어요.' : '몸이 가벼워서 점프가 신나요!'}` : `아쉽게도 우리 행성은 ${p.gNote.replace('계산할 수 없어요','')}중력을 정확히 몰라요. 직접 와서 재 봐 주실래요?`;
+  if(has('거리','멀','가는','가려','오는','걸려','걸리','여행','어떻게 가','광년')) return tr ? `지구에서 빛으로 ${tr.light}, 보이저 1호 속도로는 ${tr.voyager}이 걸려요. 편지 쓰면 답장은 좀 늦어도 괜찮죠?` : '저는 바로 당신 옆에 있어요. 지구가 바로 우리 집이니까요!';
+  if(has('친구','외로','이웃','가족')) return `제 어머니 별은 ${p.host}예요. ${p.facts[1] || p.facts[0]}`;
+  const f = p.facts[(messages.filter(m => m.role==='user').length) % p.facts.length];
+  return `좋은 질문이에요! 여기서 지내다 보면 이런 걸 알게 돼요. ${f} 당신의 ${p.keys[0]} 같은 면이라면 여기서도 금방 적응할 거예요.`;
+}
+/*MATCH-END*/
+
+/* ════════════════ AI 분석평 (OpenAI) 자리 ════════════════
+   ⚠ API 키는 절대 이 파일에 넣지 마세요. 이 페이지는 누구나 소스를 볼 수 있어요.
+   키는 서버리스 함수(예: Vercel의 api/planet-reading.js)에만 두고,
+   이 페이지는 그 함수 주소만 호출합니다. 예시 함수 파일은 함께 드린 api-proxy-example.js 를 참고하세요.  */
+const AI_CONFIG = {
+  endpoint: '/api/planet-reading', // 예: 'https://내-프로젝트.vercel.app/api/planet-reading'  (비어 있으면 아래 로컬 해설을 씀)
+  chatEndpoint: '/api/planet-reading', // 행성 주민 대화. 같은 함수 주소를 넣어도 돼요 (mode:'chat'으로 구분). 비어 있으면 데모 답변
+  timeoutMs: 15000,
+};
+function buildAiPayload(result){
+  return {
+    planet: { name: result.top.p.name, en: result.top.p.en, type: result.top.p.type, facts: result.top.p.facts },
+    runnerUps: result.list.slice(1,3).map(r => r.p.name),
+    axes: AXES.map(ax => ({ label: ax.label, lo: ax.lo, hi: ax.hi, score: +result.u[ax.key].toFixed(2) })),
+    answers: QUESTIONS.map((q,i) => ({ question: q.q, answer: result.answers[i]!=null ? q.opts[result.answers[i]][0] : null })),
+  };
+}
+async function fetchCosmicReading(result){
+  if(!AI_CONFIG.endpoint) return { source:'local', text: localReading(result) };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), AI_CONFIG.timeoutMs);
+  try {
+    const res = await fetch(AI_CONFIG.endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(buildAiPayload(result)), signal: ctrl.signal });
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data = await res.json();              // 프록시는 { text: "..." } 형태로 돌려주도록 만들어요
+    return { source:'ai', text: data.text };
+  } catch(e){
+    return { source:'local', text: localReading(result), error: e.message };
+  } finally { clearTimeout(t); }
+}
+function josa(word, withB, withoutB){
+  const c = word.trim().slice(-1).charCodeAt(0);
+  const has = c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0; // 받침 여부 (영문·숫자 끝은 받침 없음으로 읽음)
+  return word + (has ? withB : withoutB);
+}
+function roJosa(word){
+  const c = word.trim().slice(-1).charCodeAt(0);
+  if(c < 0xAC00 || c > 0xD7A3) return '로';
+  const jong = (c - 0xAC00) % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';   // 받침 없음, ㄹ 받침 → 로
+}
+function localReading(result){
+  const p = result.top.p, u = result.u;
+  const strongest = AXES.slice().sort((a,b) => Math.abs(u[b.key]) - Math.abs(u[a.key]))[0];
+  const side = u[strongest.key] >= 0 ? strongest.hi : strongest.lo;
+  const second = result.list[1].p;
+  return `네 가지 축 중 당신을 가장 뚜렷하게 보여 주는 건 '${strongest.label}' 축의 "${side}" 성향이에요. `
+    + `그 점에서 ${josa(p.name,'과','와')} 특히 가까워요. ${josa(p.keys[0],'과','와')} ${josa(p.keys[1],'이','가')} 당신의 무기라면, `
+    + `2위로 나온 ${second.name}의 "${second.type}" 면모도 당신 안에 숨어 있어요. `
+    + `오늘은 ${p.periodLabel}마다 한 바퀴를 도는 ${p.name}처럼, 나만의 속도를 믿어 보세요.`;
+}
+</script>
+
+<script>
+/* ════════════════ 화면 흐름 ════════════════ */
+const $ = s => document.querySelector(s);
+const VIEWS = ['start','quiz','loading','result','explore'];
+let answers = Array(QUESTIONS.length).fill(null);
+let qi = 0, lastResult = null, prevView = 'start';
+
+function show(name){
+  const cur = VIEWS.find(v => !$('#v-'+v).hidden);
+  if(cur && cur !== name && cur !== 'loading') prevView = cur;
+  VIEWS.forEach(v => $('#v-'+v).hidden = v !== name);
+  window.scrollTo({ top: 0 });
+}
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200); }
+
+function planetArt(p, size){
+  const twin = p.twin ? `<span class="twin-sun" style="left:-22%;top:-14%"></span><span class="twin-sun" style="left:-6%;top:-26%;width:15%"></span>` : '';
+  return `<div class="relative mx-auto" style="width:${size}px;max-width:100%">${twin}
+    <div class="planet ${p.ring?'ring':''}" style="--glow:${p.glow};background:radial-gradient(circle at 32% 30%, ${p.colors[0]}, ${p.colors[1]} 70%, #0b0d18)"></div></div>`;
+}
+
+/* ── 질문 ── */
+function renderQ(){
+  const q = QUESTIONS[qi];
+  $('#q-count').textContent = `${qi+1} / ${QUESTIONS.length}`;
+  $('#q-bar').style.width = (qi/QUESTIONS.length*100)+'%';
+  $('#q-bar-wrap').setAttribute('aria-valuenow', qi);
+  $('#btn-back').style.visibility = qi === 0 ? 'hidden' : 'visible';
+  const ax = AXES.find(a => a.key === q.axis);
+  $('#q-card').innerHTML = `
+    <p class="eyebrow">Q${qi+1} · ${ax.label} 축</p>
+    <h2 class="text-2xl leading-snug">${q.q}</h2>
+    <div class="flex flex-col gap-3">${q.opts.map((o,i) =>
+      `<button class="opt ${answers[qi]===i?'picked':''}" data-i="${i}">${o[0]}</button>`).join('')}</div>`;
+  $('#q-card').classList.remove('rise'); void $('#q-card').offsetWidth; $('#q-card').classList.add('rise');
+  $('#q-card').querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
+}
+function pick(i){
+  answers[qi] = i;
+  $('#q-card').querySelectorAll('.opt').forEach(b => b.classList.toggle('picked', +b.dataset.i === i));
+  setTimeout(() => { if(qi < QUESTIONS.length-1){ qi++; renderQ(); } else finish(); }, reduced ? 0 : 220);
+}
+$('#btn-back').addEventListener('click', () => { if(qi>0){ qi--; renderQ(); } });
+$('#btn-start').addEventListener('click', startQuiz);
+function startQuiz(){ answers = Array(QUESTIONS.length).fill(null); qi = 0; show('quiz'); renderQ(); }
+
+/* ── 로딩 ── */
+function finish(){
+  $('#q-bar').style.width = '100%';
+  const u = userVector(answers), list = rank(u);
+  lastResult = { u, list, top: list[0], answers: answers.slice() };
+  show('loading');
+  const steps = [`${PLANETS.length}개 행성의 온도를 비교하고 있어요`,'공전 속도를 재는 중이에요','행성의 크기를 견주고 있어요','당신과 가장 가까운 궤도를 찾았어요'];
+  let s = 0; $('#load-text').textContent = steps[0];
+  const iv = setInterval(() => { s++; if(s < steps.length) $('#load-text').textContent = steps[s]; }, 650);
+  setTimeout(() => { clearInterval(iv); location.hash = lastResult.top.p.id; renderResult(lastResult.top.p, lastResult); }, reduced ? 300 : 2600);
+}
+
+/* ── 결과 ── */
+function axisBars(p, u, fu){
+  return AXES.map(ax => {
+    const pl = (p.v[ax.key]+1)/2*100, you = u ? (u[ax.key]+1)/2*100 : null, fr = fu ? (fu[ax.key]+1)/2*100 : null;
+    return `<div class="flex flex-col gap-1.5">
+      <div class="flex justify-between text-xs text-dim gap-2"><span>${ax.lo}</span><span class="text-star font-medium">${ax.label}</span><span>${ax.hi}</span></div>
+      <div class="axis-track"><span class="mid"></span>
+        <span class="dot pl" style="left:${pl}%" title="${p.name}"></span>
+        ${fr!=null ? `<span class="dot fr" style="left:${fr}%" title="친구"></span>` : ''}
+        ${you!=null ? `<span class="dot you" style="left:${you}%" title="나"></span>` : ''}</div></div>`;
+  }).join('');
+}
+const swatch = (c, l) => `<span><span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:${c}"></span> ${l}</span>`;
+function miniCard(pl, label, sub){
+  return `<button class="card p-4 flex flex-col items-center gap-2 text-center hover:border-dim min-w-0" data-planet="${pl.id}">
+    <span class="mono text-xs text-faint">${label}</span>
+    ${planetArt(pl, 64)}
+    <span class="font-display text-lg">${pl.name}</span>
+    <span class="text-xs text-dim">${sub}</span></button>`;
+}
+let friendRes = null;   // 친구 비교 링크로 들어왔을 때 친구의 결과
+
+function renderResult(p, res, opts = {}){
+  const friendView = !!opts.friendView;
+  const mine = !friendView && res && res.top.p.id === p.id;
+  const pct = (mine || friendView) ? res.top.pct : null;
+  const runners = mine ? res.list.slice(1,3) : null;
+  const u = (mine || friendView) ? res.u : p.v;
+  const c = compat(u, [p.id]);
+  const tr = travel(p);
+  const w = p.g!=null ? Math.round(50*p.g*10)/10 : null;
+  const withFriend = mine && friendRes;
+  $('#v-result').innerHTML = `
+  <div class="flex flex-col gap-5 rise">
+    ${friendView ? `<div class="card p-4 text-sm flex flex-col gap-3" style="border-color:var(--ember)">
+      <p><b style="color:var(--ember)">친구가 보낸 행성 궁합 링크예요.</b> 아래는 친구와 닮은 행성이에요. 테스트를 하면 둘의 우주 궁합을 바로 보여 드려요.</p>
+      <button class="btn btn-main" data-go="start">나도 테스트하고 궁합 보기</button></div>` : ''}
+    <div class="card p-6 flex flex-col gap-5 text-center items-center">
+      <p class="eyebrow">${friendView ? '친구와 닮은 행성' : mine ? '당신과 닮은 행성' : (p.kind==='exo' ? '외계행성 카드' : '태양계 행성 카드')}</p>
+      ${planetArt(p, 170)}
+      <div class="flex flex-col gap-1 items-center">
+        <p class="text-sm text-dim">${p.type}</p>
+        <h2 class="text-4xl">${p.name}</h2>
+        <p class="mono text-xs text-faint">${p.en} · ${p.kind==='exo'?'외계행성':'태양계'}</p>
+      </div>
+      ${pct!=null ? `<p class="mono text-gold">일치도 ${pct}%</p>` : ''}
+      <div class="flex flex-wrap justify-center gap-2">${p.keys.map(k => `<span class="chip" style="cursor:default">#${k}</span>`).join('')}</div>
+      <p class="text-left text-[15px]">${p.story}</p>
+    </div>
+
+    ${withFriend ? `<div class="card p-5 flex flex-col gap-4" style="border-color:var(--ember)">
+      <p class="eyebrow" style="color:var(--ember)">친구와 나의 우주 궁합</p>
+      <div class="grid grid-cols-2 gap-3">
+        ${miniCard(p, '나', p.type)}
+        ${miniCard(friendRes.top.p, '친구', friendRes.top.p.type)}
+      </div>
+      <p class="text-center"><span class="mono text-2xl" style="color:var(--gold)">${similarity(res.u, friendRes.u)}%</span><br><span class="text-sm text-dim">네 축 성향이 얼마나 가까운지예요</span></p>
+      <p class="text-xs text-dim flex flex-wrap gap-3">${swatch('var(--gold)','나')}${swatch('var(--ember)','친구')}${swatch('var(--ice)', p.name)}</p>
+      ${axisBars(p, res.u, friendRes.u)}
+    </div>` : ''}
+
+    <div class="card p-5 flex flex-col gap-4">
+      <div class="flex flex-wrap justify-between items-baseline gap-2">
+        <p class="eyebrow">실제 관측 데이터</p>
+        <a class="lnk text-xs" href="${p.url}" target="_blank" rel="noopener">NASA 데이터 페이지에서 보기 ↗</a>
+      </div>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        <div class="min-w-0"><dt class="text-faint text-xs">거리</dt><dd class="mono">${p.distLabel}</dd></div>
+        <div class="min-w-0"><dt class="text-faint text-xs">온도</dt><dd class="mono">${p.tempLabel}</dd></div>
+        <div class="min-w-0"><dt class="text-faint text-xs">1년(공전주기)</dt><dd class="mono">${p.periodLabel}</dd></div>
+        <div class="min-w-0"><dt class="text-faint text-xs">크기(반지름)</dt><dd class="mono">${p.sizeLabel}</dd></div>
+        <div class="min-w-0"><dt class="text-faint text-xs">발견</dt><dd>${p.found}</dd></div>
+        <div class="min-w-0"><dt class="text-faint text-xs">어머니 별</dt><dd>${p.host}</dd></div>
+      </dl>
+    </div>
+
+    <div class="card p-5 flex flex-col gap-4">
+      <p class="eyebrow">${p.id==='earth' ? '지구에서의 나' : `${p.name}에 간다면`}</p>
+      <div class="grid grid-cols-2 gap-4 text-sm">
+        <div class="min-w-0 flex flex-col gap-1">
+          <span class="text-faint text-xs">체중계 숫자</span>
+          ${p.g!=null ? `<span class="mono text-2xl">×${p.g}</span><span class="text-dim text-xs">지구에서 50kg이면 약 ${w}kg으로 보여요. 내 몸무게에 ${p.g}를 곱해 보세요.</span>`
+                       : `<span class="mono text-2xl text-faint">?</span>`}
+          <span class="text-faint text-xs">${p.gNote}</span>
+        </div>
+        <div class="min-w-0 flex flex-col gap-1">
+          <span class="text-faint text-xs">하루의 길이</span>
+          <span class="text-[15px]">${p.day}</span>
+          <span class="text-faint text-xs mt-2">1년의 길이</span>
+          <span class="mono">${p.periodLabel}</span>
+        </div>
+      </div>
+      ${tr ? `<div class="border-t pt-4 flex flex-col gap-2 text-sm" style="border-color:var(--line)">
+        <span class="text-faint text-xs">지구에서 가는 데 걸리는 시간${tr.note ? ` · ${tr.note}` : ''}</span>
+        <div class="flex justify-between gap-3"><span class="text-dim">빛의 속도로</span><span class="mono">${tr.light}</span></div>
+        <div class="flex justify-between gap-3"><span class="text-dim">보이저 1호 속도로 (초속 약 17km)</span><span class="mono text-right">${tr.voyager}</span></div>
+      </div>` : ''}
+    </div>
+
+    <div class="card p-5 flex flex-col gap-4">
+      <div class="flex flex-wrap justify-between items-baseline gap-2">
+        <p class="eyebrow">${mine ? '나와 행성, 네 축 비교' : friendView ? '친구와 행성, 네 축 비교' : '이 행성의 성격 좌표'}</p>
+        <p class="text-xs text-dim flex gap-3">${mine ? swatch('var(--gold)','나') : friendView ? swatch('var(--gold)','친구') : ''}${swatch('var(--ice)', p.name)}</p>
+      </div>
+      ${axisBars(p, (mine || friendView) ? res.u : null)}
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <p class="eyebrow">${mine ? '나의 행성 궁합' : '이 행성의 궁합'}</p>
+      <div class="grid grid-cols-2 gap-3">
+        ${miniCard(c.best, '잘 맞는 행성', `"${c.side}"인 ${mine?'나를':'이 행성을'} "${c.other}"${roJosa(c.other)} 채워 줘요`)}
+        ${miniCard(c.worst, '정반대 궤도', '네 축 모두에서 가장 멀어요. 부딪히지만 배울 점도 많아요')}
+      </div>
+    </div>
+
+    <div class="card p-5">
+      <p class="eyebrow mb-3">알아 두면 더 재밌는 사실</p>
+      <ul class="flex flex-col gap-3 text-sm">${p.facts.map((f,i) => `<li class="flex gap-3"><span class="mono text-gold shrink-0">✦</span><span>${f}</span></li>`).join('')}</ul>
+    </div>
+
+    ${runners ? `<div class="flex flex-col gap-3">
+      <p class="eyebrow">이 행성과도 닮았어요</p>
+      <div class="grid grid-cols-2 gap-3">${runners.map((r,i) => miniCard(r.p, `${i+2}위 · ${r.pct}%`, r.p.type)).join('')}</div></div>` : ''}
+
+    ${mine ? `<div class="ai-box p-5 flex flex-col gap-3">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <p class="eyebrow">나만의 맞춤 우주 분석평</p>
+        <span id="ai-src" class="text-xs text-faint"></span>
+      </div>
+      <p id="ai-text" class="text-sm text-dim">분석평을 불러오는 중이에요…</p>
+    </div>
+    <div class="card p-5 flex flex-col gap-4" id="chat-box">
+      <div class="flex items-center gap-3">
+        ${planetArt(p, 44)}
+        <div class="min-w-0"><p class="eyebrow">행성 주민과 대화</p><p class="font-display text-lg">${RESIDENTS[p.id][0]}</p></div>
+      </div>
+      <p class="text-sm text-dim" id="chat-intro">${p.name}에 사는 주민이 당신의 성향과 행성의 실제 데이터를 알고 말을 걸어 줘요. 원할 때만 시작하면 돼요.</p>
+      <button id="chat-start" class="btn btn-ghost">대화 시작하기</button>
+      <div id="chat-area" class="flex flex-col gap-3" hidden>
+        <div id="chat-log" class="flex flex-col gap-2" aria-live="polite"></div>
+        <div class="flex flex-wrap gap-2" id="chat-sugg"></div>
+        <form id="chat-form" class="flex gap-2">
+          <input id="chat-input" class="chat-input" maxlength="120" autocomplete="off" placeholder="주민에게 물어보기" aria-label="주민에게 보낼 말">
+          <button class="btn btn-main" style="padding:11px 18px" id="chat-send">보내기</button>
+        </form>
+        <p class="text-xs text-faint" id="chat-left"></p>
+      </div>
+    </div>` : ''}
+
+    <div class="flex flex-col gap-3">
+      ${mine ? `<button id="btn-share" class="btn btn-main">결과 공유하기</button>
+                <button id="btn-vs" class="btn btn-ghost" style="border-color:var(--ember)">친구와 궁합 보기 링크 복사</button>`
+             : friendView ? '' : '<button class="btn btn-main" data-go="start">나와 닮은 행성 찾기</button>'}
+      <div class="grid grid-cols-2 gap-3">
+        <button class="btn btn-ghost" data-go="${mine ? 'start' : 'back'}">${mine ? '다시 하기' : '돌아가기'}</button>
+        <button class="btn btn-ghost" data-go="explore">행성 지도</button>
+      </div>
+      <div id="share-slot"></div>
+    </div>
+  </div>`;
+  show('result');
+  bindGo($('#v-result'));
+  $('#v-result').querySelectorAll('[data-planet]').forEach(b => b.addEventListener('click', () => openPlanet(b.dataset.planet)));
+  if(mine){
+    $('#btn-share').addEventListener('click', () => share(p, pct, false));
+    $('#btn-vs').addEventListener('click', () => share(p, pct, true));
+    setupChat(res);
+    fetchCosmicReading(res).then(r => {
+      const t = $('#ai-text'); if(!t) return;
+      t.textContent = r.text; t.classList.remove('text-dim');
+      $('#ai-src').textContent = r.source === 'ai' ? 'GPT가 쓴 분석평' : '기본 분석평 · AI 연결 준비 중';
+    });
+  }
+}
+function setupChat(res){
+  const msgs = []; let busy = false;
+  const log = $('#chat-log'), input = $('#chat-input');
+  const add = (role, text, note) => {
+    const d = document.createElement('div'); d.className = 'bubble ' + (role==='user' ? 'me' : 'them'); d.textContent = text; log.appendChild(d);
+    if(note){ const n = document.createElement('p'); n.className = 'text-xs text-faint'; n.textContent = note; log.appendChild(n); }
+  };
+  const updateLeft = () => {
+    const left = chatLeft();
+    $('#chat-left').textContent = left > 0 ? `오늘 남은 대화 ${left}번 · 우주 통신 비용 때문에 하루 ${CHAT_LIMIT}번까지예요` : `오늘의 대화를 모두 썼어요. 내일 다시 이야기해요!`;
+    input.disabled = $('#chat-send').disabled = left <= 0 || busy;
+    $('#chat-sugg').hidden = left <= 0;
+  };
+  async function send(text){
+    text = text.trim(); if(!text || busy || chatLeft() <= 0) return;
+    busy = true; useChat(); add('user', text); msgs.push({ role:'user', content:text }); input.value = ''; updateLeft();
+    const typing = document.createElement('div'); typing.className = 'bubble them text-dim'; typing.textContent = '…'; log.appendChild(typing);
+    const r = await askResident(res, msgs);
+    typing.remove(); busy = false;
+    add('assistant', r.text, r.source === 'demo' && msgs.filter(m => m.role==='user').length === 1 ? '데모 답변이에요. GPT를 연결하면 자유롭게 대화할 수 있어요.' : '');
+    msgs.push({ role:'assistant', content:r.text }); updateLeft();
+  }
+  $('#chat-start').addEventListener('click', () => {
+    $('#chat-start').hidden = true; $('#chat-intro').hidden = true; $('#chat-area').hidden = false;
+    const g = chatGreeting(res); add('assistant', g); msgs.push({ role:'assistant', content:g });
+    $('#chat-sugg').innerHTML = ['거기 날씨는 어때요?','하루는 얼마나 길어요?','지구에서 가려면 얼마나 걸려요?','제 몸무게는 어떻게 돼요?']
+      .map(t => `<button type="button" class="chip">${t}</button>`).join('');
+    $('#chat-sugg').querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => send(b.textContent)));
+    updateLeft(); input.focus();
+  });
+  $('#chat-form').addEventListener('submit', e => { e.preventDefault(); send(input.value); });
+}
+function openPlanet(id){
+  const p = PLANETS.find(x => x.id === id); if(!p) return;
+  location.hash = id;
+  renderResult(p, lastResult && lastResult.top.p.id === id ? lastResult : null);
+}
+const SHARE_BASE = ''; // 게시된 페이지 주소. 공유 링크가 이 주소 + #행성 으로 만들어져요
+async function share(p, pct, vs){
+  const base = SHARE_BASE || location.href.split('#')[0];
+  const text = vs
+    ? `나는 ${josa(p.name,'과','와')} 닮았대! 너는 어떤 행성일까? 테스트하면 우리 우주 궁합이 나와 👉 ${base}#${encodeAnswers(lastResult.answers)}`
+    : `나와 닮은 행성은 ${p.name} (${p.en})! "${p.type}" · 일치도 ${pct}%\n너는 어떤 행성일까? ${base}#${p.id}`;
+  try { await navigator.clipboard.writeText(text); toast(vs ? '친구 궁합 링크를 복사했어요' : '결과 문구와 링크를 복사했어요'); }
+  catch(e){
+    $('#share-slot').innerHTML = `<textarea class="w-full mt-2 p-3 rounded-xl bg-deep text-sm" rows="4" id="share-fallback" aria-label="공유 문구"></textarea>`;
+    const ta = $('#share-fallback'); ta.value = text; ta.select(); toast('아래 문구를 길게 눌러 복사해 주세요');
+  }
+}
+
+/* ── 행성 지도 ── */
+let sortKey = 'T', sortDir = -1, filter = 'all';
+function renderExplore(){
+  const cnt = k => PLANETS.filter(p => p.kind===k).length;
+  const legend = [['all',`전체 ${PLANETS.length}`],['exo',`외계행성 ${cnt('exo')}`],['sol',`태양계 ${cnt('sol')}`]];
+  $('#legend').innerHTML = legend.map(([k,l]) => `<button class="chip ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')
+    + `<span class="text-xs text-faint self-center ml-1">● 외계행성 &nbsp; ○ 태양계</span>`;
+  $('#legend').querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; renderExplore(); }));
+  drawMap(); drawTable();
+}
+function drawMap(){
+  const W=820,H=520,L=70,R=30,T=34,B=56;
+  const LABEL = { '55-cnc-e':['r',-12], 'ltt-9779-b':['r',14], '51-peg-b':['r',-12], 'hd-189733-b':['r',14], 'trappist-1-e':['l',0], 'proxima-cen-b':['r',8], 'kepler-186-f':['l',0], 'kepler-16-b':['r',6], 'uranus':['l',0], 'neptune':['r',4], 'mercury':['l',0] };
+  const lx = v => Math.log10(v), xMin=lx(0.5), xMax=lx(1000000), yMin=lx(50), yMax=lx(5000);
+  const X = v => L + (lx(v)-xMin)/(xMax-xMin)*(W-L-R);
+  const Y = v => H-B - (lx(v)-yMin)/(yMax-yMin)*(H-T-B);
+  const xt = [[1,'1일'],[10,'10일'],[100,'100일'],[1000,'약 3년'],[10000,'약 27년'],[100000,'약 270년'],[1000000,'약 2,700년']];
+  const yt = [[50,'−223°C'],[100,'−173°C'],[273,'0°C'],[1000,'727°C'],[5000,'4,727°C']];
+  const highlight = lastResult ? lastResult.top.p.id : null;
+  let s = `<rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+  s += `<rect x="${L}" y="${Y(320)}" width="${W-L-R}" height="${Y(180)-Y(320)}" fill="rgba(143,211,255,.06)"/>
+        <text x="${W-R-6}" y="${Y(320)+14}" text-anchor="end" font-size="11" fill="#8fd3ff" opacity=".8">지구와 비슷한 온도대</text>`;
+  xt.forEach(([v,l]) => s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="#2a3157" stroke-width="1"/><text x="${X(v)}" y="${H-B+18}" text-anchor="middle" font-size="11" fill="#9aa1c7">${l}</text>`);
+  yt.forEach(([v,l]) => s += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a3157" stroke-width="1"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="#9aa1c7">${l}</text>`);
+  s += `<text x="${(L+W-R)/2}" y="${H-12}" text-anchor="middle" font-size="12" fill="#eef0ff">공전주기 (1년의 길이) →</text>
+        <text x="${L}" y="${T-8}" text-anchor="start" font-size="12" fill="#eef0ff">↑ 온도</text>`;
+  PLANETS.filter(p => filter==='all' || p.kind===filter).forEach(p => {
+    const r = 5 + Math.log10(p.R*10)*5.2, cx = X(p.P), cy = Y(p.T), hi = p.id===highlight;
+    const fill = p.kind==='exo' ? p.colors[0] : 'transparent';
+    const lp = LABEL[p.id], anchor = lp ? (lp[0]==='l' ? 'end' : 'start') : (cx > W-150 ? 'end' : 'start'), dx = anchor==='end' ? -(r+6) : r+6, dy = lp ? lp[1] : 0;
+    s += `<g class="pt" data-planet="${p.id}" style="cursor:pointer" tabindex="0" role="button" aria-label="${p.name}">
+      ${hi ? `<circle cx="${cx}" cy="${cy}" r="${r+7}" fill="none" stroke="#f2c879" stroke-width="2"/>` : ''}
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${p.colors[0]}" stroke-width="2" fill-opacity=".9"/>
+      <text x="${cx+dx}" y="${cy+4+dy}" text-anchor="${anchor}" font-size="12" fill="${hi?'#f2c879':'#eef0ff'}">${p.name}</text></g>`;
+  });
+  $('#map').innerHTML = s;
+  $('#map').querySelectorAll('.pt').forEach(g => {
+    g.addEventListener('click', () => openPlanet(g.dataset.planet));
+    g.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openPlanet(g.dataset.planet); } });
+  });
+}
+function drawTable(){
+  const cols = [['name','행성'],['T','온도'],['P','공전주기'],['R','반지름(지구=1)'],['D','거리']];
+  const rows = PLANETS.filter(p => filter==='all' || p.kind===filter).slice().sort((a,b) => {
+    if(sortKey==='name') return a.name.localeCompare(b.name,'ko')*sortDir; return (a[sortKey]-b[sortKey])*sortDir; });
+  const fmtD = p => p.kind==='sol' ? `${(p.D/AU).toFixed(2)} AU` : `${p.D.toLocaleString('ko-KR')}광년`;
+  const fmtP = v => v < 1 ? `${(v*24).toFixed(1)}시간` : v < 1000 ? `${v.toLocaleString('ko-KR',{maximumFractionDigits:1})}일` : `${(v/365.25).toFixed(1)}년`;
+  $('#tbl').innerHTML = `<thead><tr>${cols.map(([k,l]) => `<th><button data-k="${k}">${l}${sortKey===k ? (sortDir<0?' ▼':' ▲') : ''}</button></th>`).join('')}<th>성격 유형</th></tr></thead>
+    <tbody>${rows.map(p => `<tr class="row-click" data-planet="${p.id}" tabindex="0">
+      <td><span class="font-display text-[15px]">${p.name}</span> <span class="text-xs text-faint">${p.kind==='exo'?'외계':'태양계'}</span></td>
+      <td class="mono">${Math.round(p.T-273).toLocaleString('ko-KR')}°C</td>
+      <td class="mono">${fmtP(p.P)}</td>
+      <td class="mono">${p.R.toLocaleString('ko-KR',{maximumFractionDigits:2})}</td>
+      <td class="mono">${fmtD(p)}</td>
+      <td class="text-dim">${p.type}</td></tr>`).join('')}</tbody>`;
+  $('#tbl').querySelectorAll('th button').forEach(b => b.addEventListener('click', () => {
+    if(sortKey===b.dataset.k) sortDir*=-1; else { sortKey=b.dataset.k; sortDir = b.dataset.k==='name'?1:-1; } drawTable(); }));
+  $('#tbl').querySelectorAll('tr[data-planet]').forEach(tr => {
+    tr.addEventListener('click', () => openPlanet(tr.dataset.planet));
+    tr.addEventListener('keydown', e => { if(e.key==='Enter'){ openPlanet(tr.dataset.planet); } });
+  });
+}
+
+/* ── 공통 이동 버튼 ── */
+function clearHash(){ try { history.replaceState(null,'',location.pathname+location.search); } catch(e){} }
+function go(where){
+  if(where==='start'){ clearHash(); startQuiz(); }
+  else if(where==='explore'){ location.hash = 'explore'; }
+  else if(where==='back'){ if(prevView==='explore'){ location.hash='explore'; } else if(lastResult){ location.hash = lastResult.top.p.id; } else { clearHash(); show('start'); } }
+}
+function bindGo(root){ root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go))); }
+bindGo(document);
+
+/* ── 주소(#)로 화면 열기: 공유 링크 #kepler-186-f, 지도 #explore ── */
+function route(){
+  const h = location.hash.slice(1);
+  if(h==='explore'){ show('explore'); renderExplore(); return; }
+  const fa = decodeAnswers(h);
+  if(fa){ const fu = userVector(fa), fl = rank(fu); friendRes = { u:fu, list:fl, top:fl[0], answers:fa }; renderResult(fl[0].p, friendRes, { friendView:true }); return; }
+  const p = PLANETS.find(x => x.id===h);
+  if(p){ renderResult(p, lastResult && lastResult.top.p.id===h ? lastResult : null); return; }
+  if(!$('#v-quiz').hidden || !$('#v-loading').hidden) return;
+  show('start');
+}
+document.querySelectorAll('.n-all').forEach(e => e.textContent = PLANETS.length);
+window.addEventListener('hashchange', route);
+route();
+
+/* ── 밤하늘: 고정된 성운·은하수 층 + 천천히 반짝이는 별 몇 개 + 가끔 지나가는 유성 ── */
+(function(){
+  const c = $('#sky'), ctx = c.getContext('2d');
+  let w, h, dpr, base, twinklers = [], meteor = null, nextMeteor = 0;
+  const rnd = (a,b) => a + Math.random()*(b-a);
+  const starTint = () => { const r = Math.random(); return r < .15 ? '200,215,255' : r < .25 ? '255,228,200' : '238,240,255'; };
+  function paintBase(){
+    base = document.createElement('canvas'); base.width = w; base.height = h; const g = base.getContext('2d');
+    g.fillStyle = '#070914'; g.fillRect(0,0,w,h);
+    // 성운: 아주 옅은 색 구름 몇 겹
+    [[.82,.12,.75,'92,70,170',.28],[.12,.78,.65,'40,110,150',.2],[.55,.55,.5,'150,70,120',.1],[.25,.2,.4,'60,80,170',.1]].forEach(([x,y,r,col,a]) => {
+      const R = Math.max(w,h)*r, gr = g.createRadialGradient(w*x,h*y,0,w*x,h*y,R);
+      gr.addColorStop(0,`rgba(${col},${a})`); gr.addColorStop(.5,`rgba(${col},${a*.35})`); gr.addColorStop(1,`rgba(${col},0)`);
+      g.fillStyle = gr; g.fillRect(0,0,w,h);
+    });
+    // 은하수: 대각선 띠를 따라 촘촘하고 희미한 별
+    const ang = -0.5, cx = w*.5, cy = h*.5, len = Math.hypot(w,h), band = Math.min(w,h)*.22;
+    g.save(); g.translate(cx,cy); g.rotate(ang);
+    const bg = g.createLinearGradient(0,-band,0,band);
+    bg.addColorStop(0,'rgba(180,190,255,0)'); bg.addColorStop(.5,'rgba(180,190,255,.05)'); bg.addColorStop(1,'rgba(180,190,255,0)');
+    g.fillStyle = bg; g.fillRect(-len/2,-band,len,band*2);
+    for(let i=0;i<w*h/900;i++){ const y = (Math.random()+Math.random()+Math.random()-1.5)/1.5*band; g.fillStyle = `rgba(${starTint()},${rnd(.08,.35)})`; g.fillRect(rnd(-len/2,len/2), y, dpr*.8, dpr*.8); }
+    g.restore();
+    // 고정된 별
+    for(let i=0;i<w*h/(2600*dpr*dpr);i++){ g.fillStyle = `rgba(${starTint()},${rnd(.25,.8)})`; g.beginPath(); g.arc(rnd(0,w),rnd(0,h),rnd(.3,1.1)*dpr,0,6.283); g.fill(); }
+  }
+  function size(){
+    dpr = Math.min(devicePixelRatio||1, 2); w = c.width = innerWidth*dpr; h = c.height = innerHeight*dpr;
+    paintBase();
+    twinklers = Array.from({length: Math.round(innerWidth*innerHeight/26000)+6}, () => ({ x:rnd(0,w), y:rnd(0,h), r:rnd(.9,1.6)*dpr, tint:starTint(), sp:rnd(.0004,.0011), ph:rnd(0,6.28) }));
+  }
+  function frame(t){
+    ctx.drawImage(base,0,0);
+    twinklers.forEach(s => {
+      const a = reduced ? .7 : .35 + .55*(.5+.5*Math.sin(t*s.sp+s.ph));
+      const gl = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,s.r*4); gl.addColorStop(0,`rgba(${s.tint},${a})`); gl.addColorStop(1,`rgba(${s.tint},0)`);
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(s.x,s.y,s.r*4,0,6.283); ctx.fill();
+    });
+    if(!reduced){
+      if(!meteor && t > nextMeteor){ meteor = { x:rnd(w*.2,w*.9), y:rnd(0,h*.4), vx:-rnd(5,8)*dpr, vy:rnd(2.5,4)*dpr, life:0 }; }
+      if(meteor){
+        meteor.life++; meteor.x += meteor.vx; meteor.y += meteor.vy;
+        const a = Math.sin(Math.min(meteor.life/45,1)*Math.PI)*.55;
+        const lg = ctx.createLinearGradient(meteor.x,meteor.y,meteor.x-meteor.vx*14,meteor.y-meteor.vy*14);
+        lg.addColorStop(0,`rgba(238,240,255,${a})`); lg.addColorStop(1,'rgba(238,240,255,0)');
+        ctx.strokeStyle = lg; ctx.lineWidth = 1.2*dpr; ctx.beginPath(); ctx.moveTo(meteor.x,meteor.y); ctx.lineTo(meteor.x-meteor.vx*14,meteor.y-meteor.vy*14); ctx.stroke();
+        if(meteor.life > 45){ meteor = null; nextMeteor = t + rnd(9000,18000); }
+      }
+      requestAnimationFrame(frame);
+    }
+  }
+  size(); nextMeteor = performance.now() + 4000;
+  addEventListener('resize', () => { size(); if(reduced) frame(0); });
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
