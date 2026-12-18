@@ -16,7 +16,7 @@
 //   5. OpenAI 대시보드에서 월 사용 한도(Usage limits)도 꼭 걸어 두세요. 가장 확실한 비용 안전장치예요.
 
 const ALLOWED_ORIGIN = '';         // 페이지와 같은 주소에서 부르므로 비워 두면 돼요. 다른 사이트에서도 부르게 하려면 그 주소를 넣으세요
-const MODEL = 'gpt-4o-mini';       // 사용 중인 요금제에 맞는 모델로 바꿔도 돼요
+const MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';       // 사용 중인 요금제에 맞는 모델로 바꿔도 돼요
 const MAX_CALLS_PER_IP_PER_DAY = 12; // 한 사람(IP)이 하루에 부를 수 있는 횟수 (분석평 + 대화 합계)
 const MAX_USER_TURNS = 4;          // 대화 한 번에 사용자가 말할 수 있는 횟수
 const MAX_MSG_CHARS = 120;         // 한 메시지 최대 글자 수
@@ -35,9 +35,9 @@ async function callOpenAI(messages, maxTokens) {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, temperature: 0.9, messages }),
+    body: JSON.stringify({ model: MODEL, max_completion_tokens: maxTokens * 4, messages }),
   });
-    if (!r.ok) { const detail = await r.text(); console.error('openai', r.status, detail.slice(0, 300)); throw new Error('openai ' + r.status); }
+  if (!r.ok) { const detail = await r.text(); console.error('openai', r.status, detail.slice(0, 300)); throw new Error('openai ' + r.status); }
   const data = await r.json();
   return data.choices?.[0]?.message?.content?.trim() || '';
 }
@@ -100,7 +100,7 @@ export default async function handler(req, res) {
     const text = await callOpenAI([{ role: 'user', content: readingPrompt(body) }], 400);
     return res.status(200).json({ text });
   } catch (e) {
-        console.error(e);
+    console.error(e);
     return res.status(502).json({ error: 'upstream error', detail: String(e.message || e) });
   }
 }
