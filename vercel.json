@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/planet-reading.js": { "maxDuration": 30 }
+  }
+}

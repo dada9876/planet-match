@@ -83,9 +83,16 @@
   tr.row-click:hover td { background: rgba(255,255,255,.03); }
   .scroll-x { overflow-x: auto; }
   .ai-box { border: 1px dashed var(--line); border-radius: 16px; }
+  .ai-tag { font-family: var(--f-mono); font-size: 10px; letter-spacing: .12em; color: var(--ice); border: 1px solid rgba(143,211,255,.4); border-radius: 999px; padding: 2px 8px; }
+  .ai-shimmer { background: linear-gradient(90deg, var(--dim), var(--star), var(--dim)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s linear infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .ai-bar { position: relative; height: 6px; border-radius: 999px; background: var(--line); }
+  .ai-bar .rule, .ai-bar .ai { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%,-50%); }
+  .ai-bar .rule { background: transparent; border: 2px solid var(--dim); }
+  .ai-bar .ai { background: var(--ice); box-shadow: 0 0 10px var(--ice); }
   .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--star); color: var(--void); padding: 10px 18px; border-radius: 999px; font-weight: 600; z-index: 50; }
   svg text { font-family: var(--f-body); }
-  @media (prefers-reduced-motion: reduce) { .orbit, .rise { animation: none; } .progress > i { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .orbit, .rise, .ai-shimmer { animation: none; } .progress > i { transition: none; } }
 </style>
 
 <style>body{margin:0} :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} img{max-width:100%}</style>
@@ -98,7 +105,7 @@
   <div class="rise flex flex-col gap-6">
     <p class="eyebrow">NASA 외계행성 아카이브 · 태양계 행성</p>
     <h1 class="text-[34px] leading-tight sm:text-[42px]">우주 어딘가에<br>나와 닮은 행성이 있다</h1>
-    <p class="text-dim">질문 8개에 답하면, 실제로 관측된 행성 <span class="n-all">24</span>개 가운데 당신의 성향과 가장 가까운 행성을 찾아 드려요. 성격은 행성의 <b class="text-star font-medium">온도, 공전 속도, 크기, 거리</b>라는 네 가지 실제 데이터 축 위에서 비교됩니다.</p>
+    <p class="text-dim">질문 8개와 <b class="text-star font-medium">AI가 당신의 답을 읽고 만드는 맞춤 질문 1개</b>에 답하면, 실제로 관측된 행성 <span class="n-all">24</span>개 가운데 당신의 성향과 가장 가까운 행성을 찾아 드려요. 성격은 행성의 <b class="text-star font-medium">온도, 공전 속도, 크기, 거리</b>라는 네 가지 실제 데이터 축 위에서 비교됩니다.</p>
 
     <div class="card p-5 grid grid-cols-2 gap-4" aria-label="성격 축 네 가지">
       <div class="min-w-0"><p class="eyebrow" style="color:var(--ember)">온도</p><p class="text-sm text-dim">뜨거운 열정 ↔ 차분한 냉정</p></div>
@@ -111,7 +118,7 @@
       <button id="btn-start" class="btn btn-main">테스트 시작하기</button>
       <button class="btn btn-ghost" data-go="explore">행성 지도 먼저 보기</button>
     </div>
-    <p class="text-xs text-faint">약 2분 · 결과는 이 기기에서만 계산되고 어디에도 저장되지 않아요</p>
+    <p class="text-xs text-faint">약 3분 · AI 분석을 위해 답변이 전송되지만 어디에도 저장하지 않아요</p>
   </div>
 </section>
 
@@ -121,7 +128,7 @@
     <button id="btn-back" class="text-sm text-dim hover:text-star">← 이전</button>
     <span id="q-count" class="mono text-sm text-dim">1 / 8</span>
   </div>
-  <div class="progress mb-6" role="progressbar" aria-valuemin="0" aria-valuemax="8" id="q-bar-wrap"><i id="q-bar" style="width:0%"></i></div>
+  <div class="progress mb-6" role="progressbar" aria-valuemin="0" aria-valuemax="9" id="q-bar-wrap"><i id="q-bar" style="width:0%"></i></div>
   <div id="q-card" class="card p-6 flex flex-col gap-5"></div>
 </section>
 
@@ -397,10 +404,11 @@ const QUESTIONS = [
 ];
 
 /* ════════════════ 매칭 ════════════════ */
-function userVector(answers){
+function userVector(answers, extra){
   const v = {};
   AXES.forEach(ax => {
     const vals = QUESTIONS.map((q,i) => q.axis===ax.key && answers[i]!=null ? q.opts[answers[i]][1] : null).filter(x => x!=null);
+    if(extra && extra.axis===ax.key && typeof extra.value==='number') vals.push(extra.value);   // AI 맞춤 질문(9번째)의 보기 값
     const avg = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0;
     v[ax.key] = Math.max(-1, Math.min(1, avg*1.25)); // 답이 가운데로 몰리는 것을 보정
   });
@@ -600,13 +608,102 @@ const AI_CONFIG = {
   chatEndpoint: '/api/planet-reading', // 행성 주민 대화. 같은 함수 주소를 넣어도 돼요 (mode:'chat'으로 구분). 비어 있으면 데모 답변
   timeoutMs: 15000,
 };
+function axesPayload(u){ return AXES.map(ax => ({ key: ax.key, label: ax.label, lo: ax.lo, hi: ax.hi, score: +u[ax.key].toFixed(2) })); }
+function answersPayload(ans, extra){
+  const list = QUESTIONS.map((q,i) => ({ question: q.q, answer: ans[i]!=null ? q.opts[ans[i]][0] : null }));
+  if(extra) list.push({ question: '[AI 맞춤 질문] ' + extra.question, answer: (extra.free ? '(직접 씀) ' : '') + extra.answer });
+  return list;
+}
 function buildAiPayload(result){
   return {
     planet: { name: result.top.p.name, en: result.top.p.en, type: result.top.p.type, facts: result.top.p.facts },
     runnerUps: result.list.slice(1,3).map(r => r.p.name),
-    axes: AXES.map(ax => ({ label: ax.label, lo: ax.lo, hi: ax.hi, score: +result.u[ax.key].toFixed(2) })),
-    answers: QUESTIONS.map((q,i) => ({ question: q.q, answer: result.answers[i]!=null ? q.opts[result.answers[i]][0] : null })),
+    axes: axesPayload(result.u),
+    answers: answersPayload(result.answers, result.extra),
+    aiSummary: result.ai ? result.ai.summary : '',
+    freeText: result.extra && result.extra.free ? result.extra.answer : '',
   };
+}
+
+/* ════════════════ AI로 더 하는 일 ════════════════
+   모두 같은 서버 함수(AI_CONFIG.endpoint)를 mode 로 구분해 불러요. 실패하면 null 을 돌려주고, 화면은 AI 없이도 동작해요.
+   1) followup  8개 답을 읽고 가장 애매한 축을 가려낼 9번째 질문을 AI가 만들어요
+   2) analyze   답변 전체(직접 쓴 답 포함)를 AI가 읽고 네 축 점수와 근거를 매겨요 → 규칙 점수와 섞어 결과를 계산해요
+   3) discover  일치도가 낮은 특이한 성향이면, NASA 아카이브에서 24개 밖의 실제 행성을 찾아 AI가 소개해요
+   4) compat    친구 궁합 링크로 들어온 두 사람의 궁합 해설을 AI가 써요  */
+const AI_WEIGHT = 0.35;         // 최종 성향 = 규칙 점수 65% + AI 해석 35%
+const UNUSUAL_PCT = 77;         // 1위 일치도가 이보다 낮으면(전체 조합의 하위 약 20%) "특이한 성향"으로 보고 24개 밖을 찾아요
+async function callAI(payload, timeoutMs){
+  if(!AI_CONFIG.endpoint) return null;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), timeoutMs || AI_CONFIG.timeoutMs);
+  try {
+    const res = await fetch(AI_CONFIG.endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload), signal: ctrl.signal });
+    if(!res.ok) return null;
+    return await res.json();
+  } catch(e){ return null; }
+  finally { clearTimeout(t); }
+}
+/* 9번째 질문은 규칙 점수가 가장 애매한(0에 가깝고, 두 답이 엇갈린) 축을 골라요 */
+function weakestAxis(ans){
+  const score = ax => {
+    const vals = QUESTIONS.map((q,i) => q.axis===ax.key && ans[i]!=null ? q.opts[ans[i]][1] : null).filter(x => x!=null);
+    const avg = vals.reduce((a,b)=>a+b,0)/(vals.length||1), spread = vals.length > 1 ? Math.abs(vals[0]-vals[1]) : 0;
+    return Math.abs(avg) - spread*0.25;
+  };
+  return AXES.slice().sort((a,b) => score(a)-score(b))[0];
+}
+/* AI를 쓸 수 없을 때 쓰는 기본 9번째 질문 (축마다 하나) */
+const BONUS_Q = {
+  heat:  { question:'친구가 갑자기 고민을 털어놓았다. 나는?', opts:[['같이 화내고 같이 울어 준다',1],['일단 끝까지 들어 준다',-0.4],['차분하게 해결책부터 정리해 준다',-1],['기분 전환하러 바로 데리고 나간다',0.4]] },
+  tempo: { question:'갖고 싶던 물건이 할인 중이다. 마감은 1시간 뒤.', opts:[['보자마자 결제한다',1],['리뷰를 몇 개 보고 산다',0.4],['최저가를 비교하다 마감을 놓친다',-0.4],['원래 계획에 없던 거라 사지 않는다',-1]] },
+  scale: { question:'방학에 딱 하나만 할 수 있다면?', opts:[['자격증 하나 확실히 따기',-1],['꾸준히 운동 습관 만들기',-0.4],['관심 분야 여러 개 맛보기',0.4],['언젠가 할 창업 아이디어 구상하기',1]] },
+  reach: { question:'혼자 여행을 간다면 숙소는?', opts:[['가 본 적 있는 익숙한 호텔',-1],['평이 좋은 유명한 숙소',-0.4],['현지인 집 같은 게스트하우스',0.4],['지도에도 잘 안 나오는 오지 캠핑',1]] },
+};
+async function fetchFollowup(ans){
+  const ax = weakestAxis(ans), u = userVector(ans);
+  const r = await callAI({ mode:'followup', target: ax.key, axes: axesPayload(u), answers: answersPayload(ans) }, 15000);
+  if(r && r.question && Array.isArray(r.options) && r.options.length === 4)
+    return { source:'ai', axis: ax.key, question: r.question, why: r.why, opts: r.options.map(o => [o.text, o.value]) };
+  const b = BONUS_Q[ax.key];
+  return { source:'local', axis: ax.key, question: b.question, why: `'${ax.label}' 축 답이 가장 애매해서 한 번 더 물어볼게요.`, opts: b.opts };
+}
+async function fetchAnalysis(ans, extra, uRule){
+  const r = await callAI({ mode:'analyze', axes: axesPayload(uRule), answers: answersPayload(ans, extra), freeText: extra && extra.free ? extra.answer : '' }, 15000);
+  if(!r || !r.axes || !AXES.every(ax => r.axes[ax.key] && typeof r.axes[ax.key].score === 'number')) return null;
+  return r;
+}
+/* 성향 점수(−1~+1) ↔ 실제 물리량. 24개 행성 안에서의 순위를 로그 눈금으로 보간해요 */
+const SORTED = {}; AXES.forEach(ax => SORTED[ax.field] = PLANETS.map(p => p[ax.field]).sort((a,b)=>a-b));
+function scoreToValue(ax, s){
+  const arr = SORTED[ax.field], n = arr.length, r = ((ax.invert ? -s : s)+1)/2*(n-1), i = Math.min(n-2, Math.floor(r)), f = r - i;
+  return 10 ** (Math.log10(arr[i]) + (Math.log10(arr[i+1]) - Math.log10(arr[i]))*f);
+}
+function valueToScore(ax, v){
+  const arr = SORTED[ax.field], n = arr.length; let r;
+  if(v <= arr[0]) r = 0; else if(v >= arr[n-1]) r = n-1;
+  else { const i = arr.findIndex((x,k) => v >= x && v <= arr[k+1]); r = i + (Math.log10(v)-Math.log10(arr[i]))/((Math.log10(arr[i+1])-Math.log10(arr[i])) || 1); }
+  const s = -1 + 2*r/(n-1); return ax.invert ? -s : s;
+}
+async function discoverPlanet(res){
+  const target = {}; AXES.forEach(ax => target[ax.field] = +scoreToValue(ax, res.u[ax.key]).toPrecision(4));
+  const r = await callAI({ mode:'discover', target, exclude: PLANETS.filter(p => p.kind==='exo').map(p => p.en),
+    axes: axesPayload(res.u), answers: answersPayload(res.answers, res.extra), freeText: res.extra && res.extra.free ? res.extra.answer : '' }, 28000);
+  if(!r || !r.planet) return null;
+  const pl = r.planet, v = {};
+  AXES.forEach(ax => v[ax.key] = valueToScore(ax, pl[ax.field]));
+  const d = Math.sqrt(AXES.reduce((s,ax) => s + (res.u[ax.key]-v[ax.key])**2, 0));
+  return { ...r, v, pct: Math.round(100*(1 - d/Math.sqrt(AXES.length*4))) };
+}
+function discoveredArt(T){
+  const c = T > 1500 ? ['#fff1d0','#e0732f','rgba(255,180,110,.4)'] : T > 600 ? ['#ffc58a','#9a3f24','rgba(255,150,100,.32)']
+          : T > 320 ? ['#e8c48c','#7a5530','rgba(240,200,140,.28)'] : T > 180 ? ['#8fd6c8','#24566b','rgba(130,220,210,.3)'] : ['#a9c4ff','#26368a','rgba(140,170,255,.3)'];
+  return { colors: [c[0], c[1]], glow: c[2] };
+}
+function fmtPeriod(d){ return d < 1 ? `${(d*24).toFixed(1)}시간` : d < 1000 ? `${d.toLocaleString('ko-KR',{maximumFractionDigits:1})}일` : `${(d/365.25).toFixed(1)}년`; }
+async function fetchCompat(me, fr){
+  const who = r => ({ planet: r.top.p.name, type: r.top.p.type, axes: axesPayload(r.u) });
+  const r = await callAI({ mode:'compat', me: who(me), friend: who(fr), similarity: similarity(me.u, fr.u) }, 15000);
+  return r && r.text ? r.text : null;
 }
 async function fetchCosmicReading(result){
   if(!AI_CONFIG.endpoint) return { source:'local', text: localReading(result) };
@@ -685,22 +782,70 @@ function renderQ(){
 function pick(i){
   answers[qi] = i;
   $('#q-card').querySelectorAll('.opt').forEach(b => b.classList.toggle('picked', +b.dataset.i === i));
-  setTimeout(() => { if(qi < QUESTIONS.length-1){ qi++; renderQ(); } else finish(); }, reduced ? 0 : 220);
+  setTimeout(() => { if(qi < QUESTIONS.length-1){ qi++; renderQ(); } else renderFollowup(); }, reduced ? 0 : 220);
 }
-$('#btn-back').addEventListener('click', () => { if(qi>0){ qi--; renderQ(); } });
+$('#btn-back').addEventListener('click', () => { if(qi >= QUESTIONS.length){ qi = QUESTIONS.length-1; renderQ(); } else if(qi>0){ qi--; renderQ(); } });
+
+/* ── 9번째: AI 맞춤 질문 ── */
+let followup = null, followupKey = '';
+async function renderFollowup(){
+  qi = QUESTIONS.length;
+  $('#q-count').textContent = `AI 질문 · ${QUESTIONS.length+1} / ${QUESTIONS.length+1}`;
+  $('#q-bar').style.width = (QUESTIONS.length/(QUESTIONS.length+1)*100)+'%';
+  $('#q-bar-wrap').setAttribute('aria-valuenow', QUESTIONS.length);
+  $('#btn-back').style.visibility = 'visible';
+  const key = answers.join('');
+  if(!followup || followupKey !== key){
+    $('#q-card').innerHTML = `<p class="eyebrow">Q${QUESTIONS.length+1} · AI 맞춤 질문</p>
+      <p class="font-display text-xl ai-shimmer">AI가 지금까지의 답을 읽고, 당신만을 위한 질문을 만들고 있어요…</p>
+      <p class="text-sm text-dim">보기 8개로는 애매하게 나온 성향을 한 번 더 확인하는 질문이에요.</p>`;
+    followupKey = key;
+    const f = await fetchFollowup(answers.slice());
+    if(followupKey !== key || qi !== QUESTIONS.length) return;   // 기다리는 동안 뒤로 갔으면 그만
+    const shuffled = f.opts.map((o,i) => [o, (i*7+3)%11]).sort((a,b) => a[1]-b[1]).map(x => x[0]);
+    followup = { ...f, opts: shuffled };
+  }
+  const f = followup, ax = AXES.find(a => a.key === f.axis);
+  $('#q-card').innerHTML = `
+    <div class="flex flex-wrap items-center gap-2"><p class="eyebrow">Q${QUESTIONS.length+1} · ${ax.label} 축</p><span class="ai-tag">${f.source==='ai' ? 'AI가 만든 질문' : '기본 질문 · AI 연결 준비 중'}</span></div>
+    <h2 class="text-2xl leading-snug"></h2>
+    ${f.why ? `<p class="text-sm text-dim" id="fu-why"></p>` : ''}
+    <div class="flex flex-col gap-3">${f.opts.map((o,i) => `<button class="opt" data-i="${i}"></button>`).join('')}</div>
+    <form id="fu-form" class="flex flex-col gap-2 border-t pt-4" style="border-color:var(--line)">
+      <label for="fu-input" class="text-xs text-faint">딱 맞는 보기가 없다면, 내 말로 답해도 돼요. AI가 읽고 성향에 반영해요.</label>
+      <div class="flex gap-2"><input id="fu-input" class="chat-input" maxlength="100" autocomplete="off" placeholder="예: 상황 봐서 친구랑 같이 정해요">
+      <button class="btn btn-ghost" style="padding:11px 16px">답하기</button></div>
+    </form>
+    <button id="fu-skip" class="text-sm text-faint self-start">건너뛰고 결과 보기 →</button>`;
+  $('#q-card h2').textContent = f.question;            // AI가 만든 글은 textContent로 넣어요 (HTML로 해석하지 않게)
+  if(f.why) $('#fu-why').textContent = f.why;
+  $('#q-card').querySelectorAll('.opt').forEach(b => { b.textContent = f.opts[+b.dataset.i][0]; b.addEventListener('click', () => {
+    b.classList.add('picked'); const o = f.opts[+b.dataset.i];
+    setTimeout(() => finish({ axis: f.axis, question: f.question, answer: o[0], value: Math.max(-1, Math.min(1, +o[1] || 0)), source: f.source }), reduced ? 0 : 220);
+  }); });
+  $('#fu-form').addEventListener('submit', e => { e.preventDefault(); const t = $('#fu-input').value.trim(); if(!t) return;
+    finish({ axis: f.axis, question: f.question, answer: t, free: true, source: f.source }); });
+  $('#fu-skip').addEventListener('click', () => finish(null));
+  $('#q-card').classList.remove('rise'); void $('#q-card').offsetWidth; $('#q-card').classList.add('rise');
+}
 $('#btn-start').addEventListener('click', startQuiz);
-function startQuiz(){ answers = Array(QUESTIONS.length).fill(null); qi = 0; show('quiz'); renderQ(); }
+function startQuiz(){ answers = Array(QUESTIONS.length).fill(null); qi = 0; followup = null; show('quiz'); renderQ(); }
 
 /* ── 로딩 ── */
-function finish(){
+async function finish(extra){
   $('#q-bar').style.width = '100%';
-  const u = userVector(answers), list = rank(u);
-  lastResult = { u, list, top: list[0], answers: answers.slice() };
+  const ans = answers.slice(), uRule = userVector(ans, extra), ruleList = rank(uRule);
   show('loading');
-  const steps = [`${PLANETS.length}개 행성의 온도를 비교하고 있어요`,'공전 속도를 재는 중이에요','행성의 크기를 견주고 있어요','당신과 가장 가까운 궤도를 찾았어요'];
+  const steps = ['AI가 답변의 뉘앙스를 읽고 있어요',`${PLANETS.length}개 행성의 온도를 비교하고 있어요`,'공전 속도를 재는 중이에요','행성의 크기를 견주고 있어요','AI 해석과 규칙 점수를 합치고 있어요'];
   let s = 0; $('#load-text').textContent = steps[0];
-  const iv = setInterval(() => { s++; if(s < steps.length) $('#load-text').textContent = steps[s]; }, 650);
-  setTimeout(() => { clearInterval(iv); location.hash = lastResult.top.p.id; renderResult(lastResult.top.p, lastResult); }, reduced ? 300 : 2600);
+  const iv = setInterval(() => { s = Math.min(s+1, steps.length-1); $('#load-text').textContent = steps[s]; }, 700);
+  const [ai] = await Promise.all([fetchAnalysis(ans, extra, uRule), new Promise(r => setTimeout(r, reduced ? 300 : 2600))]);
+  clearInterval(iv);
+  let u = uRule;
+  if(ai){ u = {}; AXES.forEach(ax => u[ax.key] = Math.max(-1, Math.min(1, (1-AI_WEIGHT)*uRule[ax.key] + AI_WEIGHT*ai.axes[ax.key].score))); }
+  const list = rank(u);
+  lastResult = { u, uRule, list, top: list[0], ruleTop: ruleList[0], answers: ans, extra, ai };
+  location.hash = lastResult.top.p.id; renderResult(lastResult.top.p, lastResult);
 }
 
 /* ── 결과 ── */
@@ -753,6 +898,17 @@ function renderResult(p, res, opts = {}){
       <p class="text-left text-[15px]">${p.story}</p>
     </div>
 
+    ${mine && res.ai ? `<div class="card p-5 flex flex-col gap-4" style="border-color:rgba(143,211,255,.35)">
+      <div class="flex flex-wrap justify-between items-center gap-2"><p class="eyebrow" style="color:var(--ice)">AI가 읽은 나</p><span class="ai-tag">GPT 성향 해석 ${Math.round(AI_WEIGHT*100)}% 반영</span></div>
+      <p class="font-display text-lg" id="ai-summary"></p>
+      ${res.ruleTop && res.ruleTop.p.id !== p.id ? `<p class="text-sm" style="color:var(--gold)">보기 선택만으로는 ${josa(res.ruleTop.p.name,'이었지만','였지만')}, AI가 답변의 뉘앙스를 읽고 ${p.name}${roJosa(p.name)} 바뀌었어요.</p>` : ''}
+      <p class="text-xs text-dim flex gap-3">${swatch('transparent;border:2px solid var(--dim)','보기 선택 점수')}${swatch('var(--ice)','AI 해석 점수')}</p>
+      ${AXES.map(ax => `<div class="flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs text-dim gap-2"><span>${ax.lo}</span><span class="text-star font-medium">${ax.label}</span><span>${ax.hi}</span></div>
+        <div class="ai-bar"><span class="rule" style="left:${(res.uRule[ax.key]+1)/2*100}%"></span><span class="ai" style="left:${(res.ai.axes[ax.key].score+1)/2*100}%"></span></div>
+        <p class="text-xs text-dim" data-reason="${ax.key}"></p></div>`).join('')}
+    </div>` : ''}
+
     ${withFriend ? `<div class="card p-5 flex flex-col gap-4" style="border-color:var(--ember)">
       <p class="eyebrow" style="color:var(--ember)">친구와 나의 우주 궁합</p>
       <div class="grid grid-cols-2 gap-3">
@@ -762,6 +918,8 @@ function renderResult(p, res, opts = {}){
       <p class="text-center"><span class="mono text-2xl" style="color:var(--gold)">${similarity(res.u, friendRes.u)}%</span><br><span class="text-sm text-dim">네 축 성향이 얼마나 가까운지예요</span></p>
       <p class="text-xs text-dim flex flex-wrap gap-3">${swatch('var(--gold)','나')}${swatch('var(--ember)','친구')}${swatch('var(--ice)', p.name)}</p>
       ${axisBars(p, res.u, friendRes.u)}
+      ${AI_CONFIG.endpoint ? `<div class="ai-box p-4 flex flex-col gap-2"><div class="flex justify-between items-center gap-2"><p class="eyebrow" style="color:var(--ember)">AI 궁합 해설</p><span class="ai-tag">GPT</span></div>
+        <p class="text-sm text-dim ai-shimmer" id="compat-text">두 행성의 궁합을 읽고 있어요…</p></div>` : ''}
     </div>` : ''}
 
     <div class="card p-5 flex flex-col gap-4">
@@ -827,6 +985,15 @@ function renderResult(p, res, opts = {}){
       <p class="eyebrow">이 행성과도 닮았어요</p>
       <div class="grid grid-cols-2 gap-3">${runners.map((r,i) => miniCard(r.p, `${i+2}위 · ${r.pct}%`, r.p.type)).join('')}</div></div>` : ''}
 
+    ${mine && AI_CONFIG.endpoint ? `<div class="card p-5 flex flex-col gap-4" id="disc-box" style="border-color:${res.top.pct < UNUSUAL_PCT ? 'var(--ember)' : 'var(--line)'}">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <p class="eyebrow" style="color:var(--ember)">${res.top.pct < UNUSUAL_PCT ? '특이한 성향 발견' : '24개 밖의 행성'}</p><span class="ai-tag">NASA 아카이브 + GPT</span></div>
+      <p class="text-sm text-dim">${res.top.pct < UNUSUAL_PCT
+        ? `당신의 성향은 준비된 ${PLANETS.length}개 행성 어디와도 딱 맞지 않는 드문 조합이에요(1위 일치도 ${res.top.pct}%). 그래서 AI가 NASA 외계행성 아카이브에 등록된 실제 행성 수천 개 중에서 더 닮은 행성을 찾아요.`
+        : `NASA 외계행성 아카이브에 등록된 실제 행성 수천 개 중에서, ${PLANETS.length}개 밖의 닮은 행성을 AI가 찾아와요.`}</p>
+      <div id="disc-body">${res.discovered === undefined ? `<button id="disc-btn" class="btn btn-ghost w-full">AI로 24개 밖에서 찾아보기</button>` : ''}</div>
+    </div>` : ''}
+
     ${mine ? `<div class="ai-box p-5 flex flex-col gap-3">
       <div class="flex flex-wrap justify-between items-center gap-2">
         <p class="eyebrow">나만의 맞춤 우주 분석평</p>
@@ -870,12 +1037,78 @@ function renderResult(p, res, opts = {}){
     $('#btn-share').addEventListener('click', () => share(p, pct, false));
     $('#btn-vs').addEventListener('click', () => share(p, pct, true));
     setupChat(res);
-    fetchCosmicReading(res).then(r => {
+    if(res.ai){
+      $('#ai-summary').textContent = res.ai.summary || '';
+      AXES.forEach(ax => { const el = $(`[data-reason="${ax.key}"]`); if(el) el.textContent = res.ai.axes[ax.key].reason || ''; });
+    }
+    if(withFriend && AI_CONFIG.endpoint){
+      const key = res.answers.join('') + '|' + friendRes.answers.join('');
+      (fetchCompat._c && fetchCompat._c.key === key ? fetchCompat._c.promise : (fetchCompat._c = { key, promise: fetchCompat(res, friendRes) }).promise)
+        .then(t => { const el = $('#compat-text'); if(!el) return; el.classList.remove('ai-shimmer');
+          el.textContent = t || `둘의 성향은 ${similarity(res.u, friendRes.u)}% 가까워요. AI 해설은 지금 불러올 수 없어요.`; });
+    }
+    if(AI_CONFIG.endpoint){
+      const runDisc = () => {
+        $('#disc-body').innerHTML = `<p class="text-sm ai-shimmer">NASA 아카이브에서 후보 행성을 검색하고, AI가 당신과 어울리는 행성을 고르고 있어요…</p>`;
+        res.discovered = null;
+        discoverPlanet(res).then(d => { res.discovered = d || false; if(location.hash.slice(1) === p.id) renderDiscovered(res); });
+      };
+      if(res.discovered === undefined){
+        if(res.top.pct < UNUSUAL_PCT) runDisc(); else $('#disc-btn').addEventListener('click', runDisc);
+      } else renderDiscovered(res);
+    }
+    (res.reading ||= fetchCosmicReading(res)).then(r => {   // 화면을 다시 그려도 한 번만 불러요
       const t = $('#ai-text'); if(!t) return;
       t.textContent = r.text; t.classList.remove('text-dim');
       $('#ai-src').textContent = r.source === 'ai' ? 'GPT가 쓴 분석평' : '기본 분석평 · AI 연결 준비 중';
     });
   }
+}
+function renderDiscovered(res){
+  const box = $('#disc-body'); if(!box) return;
+  const d = res.discovered;
+  if(d === null){ box.innerHTML = `<p class="text-sm ai-shimmer">NASA 아카이브에서 찾는 중이에요…</p>`; return; }
+  if(!d){ box.innerHTML = `<p class="text-sm text-dim">지금은 NASA 아카이브나 AI에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.</p><button id="disc-retry" class="btn btn-ghost w-full mt-3">다시 찾아보기</button>`;
+    $('#disc-retry').addEventListener('click', () => { res.discovered = undefined; renderResult(res.top.p, res); }); return; }
+  const pl = d.planet, art = discoveredArt(pl.T), better = d.pct > res.top.pct;
+  box.innerHTML = `<div class="flex flex-col gap-4 rise">
+    <div class="flex items-center gap-4">
+      <div class="shrink-0" style="width:84px">${planetArt({ ...art }, 84)}</div>
+      <div class="min-w-0 flex flex-col gap-1">
+        <p class="text-xs text-dim" id="d-type"></p>
+        <p class="font-display text-2xl" id="d-name"></p>
+        <p class="mono text-xs text-faint" id="d-en"></p>
+        <p class="mono text-sm text-gold">일치도 ${d.pct}% <span class="text-faint text-xs">${better ? `· 24개 중 1위(${res.top.pct}%)보다 더 닮았어요` : `· 24개 중 1위는 ${res.top.pct}%`}</span></p>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2" id="d-keys"></div>
+    <p class="text-[15px]" id="d-story"></p>
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+      <div class="min-w-0"><dt class="text-faint text-xs">거리</dt><dd class="mono">지구에서 ${pl.D.toLocaleString('ko-KR')}광년</dd></div>
+      <div class="min-w-0"><dt class="text-faint text-xs">온도</dt><dd class="mono">약 ${Math.round(pl.T-273).toLocaleString('ko-KR')}°C (평형온도)</dd></div>
+      <div class="min-w-0"><dt class="text-faint text-xs">1년(공전주기)</dt><dd class="mono">${fmtPeriod(pl.P)}</dd></div>
+      <div class="min-w-0"><dt class="text-faint text-xs">크기(반지름)</dt><dd class="mono">지구의 ${pl.R}배</dd></div>
+      <div class="min-w-0"><dt class="text-faint text-xs">발견</dt><dd id="d-found"></dd></div>
+      <div class="min-w-0"><dt class="text-faint text-xs">어머니 별</dt><dd id="d-host"></dd></div>
+    </dl>
+    <p class="text-sm flex gap-3" id="d-fact-row"><span class="mono text-gold shrink-0">✦</span><span id="d-fact"></span></p>
+    ${axisBars({ ...pl, name: pl.en, v: d.v }, res.u)}
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <span class="text-xs text-faint">수치: NASA 외계행성 아카이브 · 후보 ${d.candidates}개 중 AI가 선택 · 소개글: GPT</span>
+      <a class="lnk text-xs" id="d-link" target="_blank" rel="noopener">NASA 데이터 페이지에서 보기 ↗</a>
+    </div></div>`;
+  // AI·외부 데이터는 모두 textContent 로 넣어요
+  $('#d-type').textContent = d.type || '아카이브에서 찾아온 행성';
+  $('#d-name').textContent = d.nameKo || pl.en;
+  $('#d-en').textContent = `${pl.en} · 외계행성 · AI가 찾아옴`;
+  $('#d-keys').innerHTML = (d.keys || []).map(() => `<span class="chip" style="cursor:default"></span>`).join('');
+  $('#d-keys').querySelectorAll('.chip').forEach((c,i) => c.textContent = '#' + d.keys[i]);
+  $('#d-story').textContent = d.story || '';
+  const METHOD = { 'Transit':'통과법', 'Radial Velocity':'시선속도법', 'Imaging':'직접 촬영', 'Microlensing':'미세중력렌즈', 'Transit Timing Variations':'통과 시각 변화', 'Astrometry':'위치 측정법' };
+  $('#d-found').textContent = [pl.year, pl.facility, METHOD[pl.method] || pl.method].filter(Boolean).join(' · ');
+  $('#d-host').textContent = [pl.host, pl.starType, pl.starTeff ? `약 ${pl.starTeff.toLocaleString('ko-KR')} K` : ''].filter(Boolean).join(' · ');
+  if(d.fact) $('#d-fact').textContent = d.fact; else $('#d-fact-row').hidden = true;
+  $('#d-link').href = ARCHIVE + encodeURIComponent(pl.host);
 }
 function setupChat(res){
   const msgs = []; let busy = false;
