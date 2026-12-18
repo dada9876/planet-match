@@ -37,7 +37,7 @@ async function callOpenAI(messages, maxTokens) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
     body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, temperature: 0.9, messages }),
   });
-  if (!r.ok) throw new Error('openai ' + r.status);
+    if (!r.ok) { const detail = await r.text(); console.error('openai', r.status, detail.slice(0, 300)); throw new Error('openai ' + r.status); }
   const data = await r.json();
   return data.choices?.[0]?.message?.content?.trim() || '';
 }
@@ -100,6 +100,7 @@ export default async function handler(req, res) {
     const text = await callOpenAI([{ role: 'user', content: readingPrompt(body) }], 400);
     return res.status(200).json({ text });
   } catch (e) {
-    return res.status(502).json({ error: 'upstream error' });
+        console.error(e);
+    return res.status(502).json({ error: 'upstream error', detail: String(e.message || e) });
   }
 }
